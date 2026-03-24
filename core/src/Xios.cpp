@@ -20,6 +20,7 @@
 #include "StructureModule/include/ParametricGrid.hpp"
 #include "include/Finalizer.hpp"
 #include "include/Logged.hpp"
+#include "include/Halo.hpp"
 #include "include/ModelMPI.hpp"
 #include "include/ModelMetadata.hpp"
 #include "include/ParallelNetcdfFile.hpp"
@@ -1725,6 +1726,8 @@ void Xios::read(const std::string& fieldId, ModelArray& modelarray)
     const Type& type = modelarray.getType();
     const Type& expectedType = getFieldType(fieldId);
 
+    Halo halo(modelarray);
+
     // Account for fields to be read in as HField but converted to DGField
     // Other field types should not need converting
     if (inputFieldsToConvert.count(fieldId)) {
@@ -1737,37 +1740,63 @@ void Xios::read(const std::string& fieldId, ModelArray& modelarray)
                 "Xios::read: field '" + fieldId + "' was expected to be converted to a DGField");
         }
         HField inputarray(Type::H);
+        ModelArray::DataType& inputData = inputarray.getDataRef();
+        halo.getInnerBlock(modelarray.getDataRef(), inputData);
+        inputData.resize(halo.getInnerSize(), modelarray.nComponents());
         auto& dims = inputarray.dimensions();
-        cxios_read_data_k82(
-            fieldId.c_str(), fieldId.length(), inputarray.getData(), dims[0], dims[1]);
+        cxios_read_data_k82(fieldId.c_str(), fieldId.length(), inputData.data(), dims[0], dims[1]);
         modelarray = 0;
         // FIXME: Conversion with overloaded '=' operator is known to be problematic
         modelarray = inputarray;
         return;
     }
 
-    // Provide dimension information to XIOS so that it can read NetCDF data into the ModelArray
-    // appropriately
+    // Other field types should not need converting
     // NOTE: Here we assume that the U and V types are duplicates of H. This may not be the case in
     //       the future.
-    auto& dims = modelarray.dimensions();
     if (type != expectedType
         && !(expectedType == Type::H && (type == Type::U || type == Type::V))) {
         throw std::runtime_error(
             "Xios::read: field '" + fieldId + "' does not have the expected type");
     }
-    if (type == Type::H || type == Type::U || type == Type::V || type == Type::CG) {
-        cxios_read_data_k82(
-            fieldId.c_str(), fieldId.length(), modelarray.getData(), dims[0], dims[1]);
+    if (type == Type::H) {
+        HField inputarray(Type::H);
+        ModelArray::DataType& inputData = inputarray.getDataRef();
+        halo.getInnerBlock(modelarray.getDataRef(), inputData);
+        inputData.resize(halo.getInnerSize(), modelarray.nComponents());
+        auto& dims = inputarray.dimensions();
+        cxios_read_data_k82(fieldId.c_str(), fieldId.length(), inputData.data(), dims[0], dims[1]);
+    } else if (type == Type::CG) {
+        CGField inputarray(Type::CG);
+        ModelArray::DataType& inputData = inputarray.getDataRef();
+        halo.getInnerBlock(modelarray.getDataRef(), inputData);
+        inputData.resize(halo.getInnerSize(), modelarray.nComponents());
+        auto& dims = inputarray.dimensions();
+        cxios_read_data_k82(fieldId.c_str(), fieldId.length(), inputData.data(), dims[0], dims[1]);
     } else if (type == Type::VERTEX) {
-        cxios_read_data_k83(fieldId.c_str(), fieldId.length(), modelarray.getData(), dims[0],
-            dims[1], ModelArray::size(ModelArray::Dimension::NCOORDS));
+        VertexField inputarray(Type::VERTEX);
+        ModelArray::DataType& inputData = inputarray.getDataRef();
+        halo.getInnerBlock(modelarray.getDataRef(), inputData);
+        inputData.resize(halo.getInnerSize(), modelarray.nComponents());
+        auto& dims = inputarray.dimensions();
+        cxios_read_data_k83(fieldId.c_str(), fieldId.length(), inputData.data(), dims[0], dims[1],
+            ModelArray::size(ModelArray::Dimension::NCOORDS));
     } else if (type == Type::DG) {
-        cxios_read_data_k83(fieldId.c_str(), fieldId.length(), modelarray.getData(), dims[0],
-            dims[1], ModelArray::size(ModelArray::Dimension::DG));
+        DGField inputarray(Type::DG);
+        ModelArray::DataType& inputData = inputarray.getDataRef();
+        halo.getInnerBlock(modelarray.getDataRef(), inputData);
+        inputData.resize(halo.getInnerSize(), modelarray.nComponents());
+        auto& dims = inputarray.dimensions();
+        cxios_read_data_k83(fieldId.c_str(), fieldId.length(), inputData.data(), dims[0], dims[1],
+            ModelArray::size(ModelArray::Dimension::DG));
     } else if (type == Type::DGSTRESS) {
-        cxios_read_data_k83(fieldId.c_str(), fieldId.length(), modelarray.getData(), dims[0],
-            dims[1], ModelArray::size(ModelArray::Dimension::DGSTRESS));
+        DGSField inputarray(Type::DGSTRESS);
+        ModelArray::DataType& inputData = inputarray.getDataRef();
+        halo.getInnerBlock(modelarray.getDataRef(), inputData);
+        inputData.resize(halo.getInnerSize(), modelarray.nComponents());
+        auto& dims = inputarray.dimensions();
+        cxios_read_data_k83(fieldId.c_str(), fieldId.length(), inputData.data(), dims[0], dims[1],
+            ModelArray::size(ModelArray::Dimension::DGSTRESS));
     } else {
         throw std::invalid_argument("Only HFields, UFields, VFields, VertexFields, DGFields, "
                                     "DGSFields, and CGFields are supported");
