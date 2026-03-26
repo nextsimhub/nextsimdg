@@ -108,6 +108,8 @@ MPI_TEST_CASE("TestXiosWriteDiagnostic", 2)
     for (int ts = 0; ts <= 4; ts++) {
 
         // Update diagnostics
+        // NOTE: This example writes the (spatially constant) value into the halo region as well as
+        //       the interior. It doesn't matter because the halo values get discarded.
         for (size_t j = 0; j < ny; ++j) {
             for (size_t i = 0; i < nx; ++i) {
                 sss(i, j) = 0.1 * ts;

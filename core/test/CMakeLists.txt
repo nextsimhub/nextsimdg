@@ -212,8 +212,15 @@ if(ENABLE_MPI)
                                    PRIVATE USE_XIOS TEST_FILES_DIR=\"${CMAKE_CURRENT_BINARY_DIR}\")
         target_include_directories(
             testXiosReadDiagnostic_MPI3
-            PRIVATE ${PHYSICS_INCLUDE_DIRS} "${MODEL_INCLUDE_DIR}" "${XIOS_INCLUDE_LIST}"
-                    "${ModulesRoot}/StructureModule")
+            PRIVATE
+                ${PHYSICS_INCLUDE_DIRS}
+                "${MODEL_INCLUDE_DIR}"
+                "${XIOS_INCLUDE_LIST}"
+                "${ModulesRoot}/StructureModule"
+                "${ModulesRoot}/StructureModule"
+                "../../dynamics/src"
+                "../../dynamics/src/include"
+        )
         target_link_libraries(testXiosReadDiagnostic_MPI3 PRIVATE nextsimlib doctest::doctest)
 
         add_executable(testXiosReadRestart_MPI2 "XiosReadRestart_test.cpp" "MainMPI.cpp")
