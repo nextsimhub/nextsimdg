@@ -152,14 +152,11 @@ void KokkosBBMDynamicsKernel<DGadvection>::updateStressHighOrderDevice(
             EdgeVec tau = (0.25_ft * (s11Gauss.array() - s22Gauss.array()).square()
                 + s12Gauss.array().square())
                               .sqrt();
-
-            const FloatType scale_coef = Kokkos::sqrt(0.1_ft / cellSizeDevice(i));
-
             //! Eqn. 22
-            const auto cohesion = params.cLab * scale_coef * hGauss.array();
+            const auto cohesion = params.cohesion * hGauss.array();
             const EdgeVec temp = cohesion.matrix();
             //! Eqn. 30
-            const EdgeVec compr_strength = params.comprCap * scale_coef * hGauss.array();
+            const EdgeVec compr_strength = params.comprCap * hGauss.array();
 
             // Mohr-Coulomb failure using Mssrs. Plante & Tremblay's formulation
             // sigma_s + tan_phi*sigma_n < 0 is always inside, but gives dcrit < 0
@@ -174,15 +171,8 @@ void KokkosBBMDynamicsKernel<DGadvection>::updateStressHighOrderDevice(
             // Only damage when we're outside
             dcrit = dcrit.array().min(1.0_ft);
 
-            // Eqn. 29 inverted and multiplied by dT to reduce the number of operations and to
-            // prevent div by 0
-            const auto td_inv_dt = elasticity.array().sqrt()
-                * (deltaT
-                    / (cellSizeDevice(i)
-                        * Kokkos::sqrt(2.0_ft * (1.0_ft + params.nu0) * params.rhoIce)));
-
             // Update damage
-            const EdgeVec relaxFac = (1.0_ft - dcrit.array()) * td_inv_dt.array();
+            const EdgeVec relaxFac = 1.0_ft - dcrit.array();
             dGauss.array() -= dGauss.array() * relaxFac.array();
 
             // Relax stress in Gauss points
