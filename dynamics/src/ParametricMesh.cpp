@@ -169,7 +169,18 @@ void ParametricMesh::readmesh(std::string fname)
                   << "             " << nelements << " elements,  " << nnodes << " nodes"
                   << std::endl;
     }
+
     precalculate_area();
+}
+
+/*!
+ * (Re)compute the cached per-element areas in elementArea from the current vertices.
+ */
+void ParametricMesh::precalculate_area()
+{
+    elementArea.resize(nelements);
+    for (size_t eid = 0; eid < nelements; ++eid)
+        elementArea[eid] = area(eid);
 }
 
 /*!
@@ -184,14 +195,12 @@ void ParametricMesh::coordinatesFromModelArray(const ModelArray& coords)
     nx = ModelArray::size(ModelArray::Dimension::X);
     ny = ModelArray::size(ModelArray::Dimension::Y);
     nelements = nx * ny;
-    elementArea.resize(nelements);
     nnodes = (nx + 1) * (ny + 1);
     vertices.resize(nnodes, 2);
     for (size_t idx = 0; idx < nnodes; ++idx) {
         vertices(idx, 0) = coords.components(idx)[0];
         vertices(idx, 1) = coords.components(idx)[1];
     }
-    precalculate_area();
 }
 
 /*!
@@ -234,7 +243,6 @@ void ParametricMesh::landmaskFromModelArray(const ModelArray& mask)
     for (size_t idx = 0; idx < mask.trueSize(); ++idx) {
         landmask[idx] = (mask[idx] == 1.);
     }
-
 }
 
 /*!
@@ -254,16 +262,6 @@ FloatType ParametricMesh::hmin() const
  */
 FloatType ParametricMesh::area(const size_t eid) const
 {
-    assert(eid < elementArea.size());
-    return elementArea[eid];
-    
-}
-/*!
- * Fills elementArea vector with area values
- */
-void ParametricMesh::precalculate_area()
-{
-
     // The element area is computed by transforming the reference element K = [0,1]^2 onto the
     // element T. Hence, Area(T) = \int_T dx = \int_K J(z) dz
     // The integral is computed with Gauss-Quadrature
@@ -273,22 +271,18 @@ void ParametricMesh::precalculate_area()
     // In Spherical Coordinates, the cosine of the lat must be added. This increases the error
     // Machine precision is only achieved for 3 GP. I propose to use only two, which still gives
     // 10^-9 rel. error.
-
-    elementArea.resize(nelements);
-    for (size_t eid = 0; eid < nelements; ++eid) {
-        if (CoordinateSystem == CARTESIAN) {
-            elementArea[eid] = (ParametricTools::J<1>((*this), eid).array() * GAUSSWEIGHTS<1>.array()).sum();
-        } else if (CoordinateSystem == SPHERICAL) {
-            // In spherical coordinates cosine of the latitude and the square of the radius must be
-            // added
-            elementArea[eid] = (ParametricTools::J<2>((*this), eid).array() * GAUSSWEIGHTS<2>.array()
-                       * (ParametricTools::getGaussPointsInElement<2>((*this), eid).row(1).array())
-                             .cos())
-                       .sum()
-                * EarthRadius * EarthRadius;
-        } else
-            abort();
-    }
+    if (CoordinateSystem == CARTESIAN) {
+        return (ParametricTools::J<1>((*this), eid).array() * GAUSSWEIGHTS<1>.array()).sum();
+    } else if (CoordinateSystem == SPHERICAL) {
+        // In spherical coordinates cosine of the latitude and the square of the radius must be
+        // added
+        return (ParametricTools::J<2>((*this), eid).array() * GAUSSWEIGHTS<2>.array()
+                   * (ParametricTools::getGaussPointsInElement<2>((*this), eid).row(1).array())
+                       .cos())
+                   .sum()
+            * EarthRadius * EarthRadius;
+    } else
+        abort();
 }
 
 /*!
@@ -301,5 +295,4 @@ FloatType ParametricMesh::area() const
         a += area(i);
     return a;
 }
-
 }
