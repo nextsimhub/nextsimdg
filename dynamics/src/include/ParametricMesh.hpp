@@ -66,7 +66,6 @@ public:
      * if no landmask is given, all  elements are ice
      */
     std::vector<bool> landmask;
-    std::vector<FloatType> elementArea;
 
     /*!
      * Cached area of each element, indexed like landmask (eid in [0, nelements)).
@@ -81,6 +80,13 @@ public:
      */
     void precalculate_area();
 
+    /*!
+     * Compute the area of element eid directly from the current vertices,
+     * bypassing the cache. This is the reference computation used to fill
+     * elementArea in precalculate_area() and to verify the cache in tests.
+     */
+    FloatType compute_area(const size_t eid) const;
+
     ParametricMesh(const COORDINATES coords, int loglevel = -1)
         : CoordinateSystem(coords)
         , statuslog(loglevel)
@@ -88,8 +94,8 @@ public:
         , ny(0)
         , nnodes(0)
         , nelements(0)
-	{
-	}
+    {
+    }
 
     /*!
      * resets mesh to initial state
@@ -102,7 +108,7 @@ public:
         nelements = -1;
         periodic.clear();
         landmask.clear();
-	    elementArea.clear();
+        elementArea.clear();
     }
 
     /*!
@@ -124,11 +130,7 @@ public:
      * changes from [-180,180] to [-pi,pi] and [-90,90] to [-pi/2,pi/2]
      * NO CHECKING IF REQUIRED!
      */
-    void TransformToRadians()
-    {
-        vertices *= M_PI / 180.0;
-	    precalculate_area();
-    }
+    void TransformToRadians() { vertices *= M_PI / 180.0; }
 
     /*!
      * Rotates the mesh such that the singularities are in Greenland / Antarctica at
@@ -154,8 +156,6 @@ public:
             vertices(i, 1) = asin(z2);
             vertices(i, 0) = atan2(y2, x2);
         }
-        precalculate_area();
-
     }
 
     //! Rotation back to normal
@@ -180,9 +180,7 @@ public:
             vertices(i, 1) = asin(z2);
             vertices(i, 0) = atan2(y2, x2);
         }
-	    precalculate_area();
     }
-
 
     /*!
      * Returns index of lower left node in element with index eid
@@ -286,7 +284,6 @@ public:
      * return the mesh size (as square root of area)  of the mesh element eid
      */
     FloatType h(const size_t eid) const { return sqrt(area(eid)); }
-
 
     /*!
      * returns the cooridnate of a vertex by an index (ix,iy)
@@ -415,7 +412,6 @@ public:
 
     FloatType hmin() const; //! returns the minimum mesh size
     FloatType area() const; //! returns the area of the domain
-    void precalculate_area(); //! returns the vector of elementArea
 };
 } /* namespace Nextsim */
 
