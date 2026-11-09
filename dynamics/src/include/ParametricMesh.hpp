@@ -89,6 +89,7 @@ public:
         nelements = -1;
         periodic.clear();
         landmask.clear();
+	cellsize.clear();
     }
 
     /*!
@@ -383,6 +384,7 @@ public:
 
     FloatType hmin() const; //! returns the minimum mesh size
     FloatType area() const; //! returns the area of the domain
+    void calculateCellSize(); //! returns the vector of cell size
 };
 } /* namespace Nextsim */
 
