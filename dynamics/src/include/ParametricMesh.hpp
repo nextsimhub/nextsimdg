@@ -114,7 +114,12 @@ public:
     void TransformToRadians()
     {
         vertices *= M_PI / 180.0;
+<<<<<<< HEAD
 	    precalculate_area();
+=======
+        cellsize.clear();
+	precalculate_area();
+>>>>>>> afb018ee (precalculate_area() updated with logic of old area(eid) function and new area(eid) function is just a getter now.)
     }
 
     /*!
@@ -141,7 +146,12 @@ public:
             vertices(i, 1) = asin(z2);
             vertices(i, 0) = atan2(y2, x2);
         }
+<<<<<<< HEAD
         precalculate_area();
+=======
+	cellsize.clear();
+	precalculate_area();
+>>>>>>> afb018ee (precalculate_area() updated with logic of old area(eid) function and new area(eid) function is just a getter now.)
     }
 
     //! Rotation back to normal
@@ -166,7 +176,28 @@ public:
             vertices(i, 1) = asin(z2);
             vertices(i, 0) = atan2(y2, x2);
         }
+<<<<<<< HEAD
 	    precalculate_area();
+=======
+        cellsize.clear();
+	precalculate_area();
+    }
+
+    void CalculateCellSize(std::vector<float>& cellSize_vec) const
+    {
+	    if (nelements == 0){
+	        std::cout << "NUmber of elements = 0" << std::endl;
+	    }
+	    else if (!cellSize_vec.empty()){
+	        // std::cout << "cellSize Vector not empty" << std::endl;
+	    }
+	    else if (cellSize_vec.empty()){
+	        for (size_t i = 0; i < nelements; ++i){
+		    cellSize_vec.push_back(this->h(i));
+		}
+	    }
+    
+>>>>>>> afb018ee (precalculate_area() updated with logic of old area(eid) function and new area(eid) function is just a getter now.)
     }
 
 
