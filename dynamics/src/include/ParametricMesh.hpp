@@ -180,7 +180,7 @@ public:
 	    precalculate_area();
 =======
         cellsize.clear();
-	precalculate_area();
+	    precalculate_area();
     }
 
     void CalculateCellSize(std::vector<float>& cellSize_vec) const
