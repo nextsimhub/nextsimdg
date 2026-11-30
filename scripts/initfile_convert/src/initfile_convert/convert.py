@@ -331,6 +331,16 @@ class ParaGridIOInitDataset:
                 continue
             self._fields[var_name] = field_or_error
 
+    @property
+    def dimensions(self) -> NextsimDimensions:
+        """Return the dimensions of the dataset."""
+        return self._dimensions
+
+    @property
+    def fields(self) -> dict[str, Field]:
+        """Return the fields in the dataset."""
+        return self._fields
+
     def __del__(self) -> None:
         """Close the open resources."""
         self._dataset.close()
