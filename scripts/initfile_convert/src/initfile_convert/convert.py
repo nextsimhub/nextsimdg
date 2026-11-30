@@ -7,7 +7,7 @@ import netCDF4
 
 
 @dataclass(frozen=True, kw_only=True)
-class ParaGridFmtDimensions:
+class NextsimDimensions:
     """
     All dimensions in the ParaGridIO format.
 
@@ -58,8 +58,8 @@ class ParaGridFmtDimensions:
         check_field_differ_by_c("y_dim", "y_cg", c=1)
 
     @classmethod
-    def from_nc4_dataset(cls, nc4_dataset: netCDF4.Dataset) -> "ParaGridFmtDimensions":
-        """Create a ParaGridFmtDimensions instance from a NetCDF4 dataset."""
+    def from_nc4_dataset(cls, nc4_dataset: netCDF4.Dataset) -> "NextsimDimensions":
+        """Create a NextsimDimensions instance from a NetCDF4 dataset."""
 
         def extract_dim_value(dim_name: str) -> int:
             if dim_name not in nc4_dataset.dimensions:
