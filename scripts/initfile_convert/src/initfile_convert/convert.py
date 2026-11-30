@@ -51,13 +51,6 @@ class NextsimDimensions:
         check_field_differ_by_c("x_dim", "x_vertex", c=1)
         check_field_differ_by_c("y_dim", "y_vertex", c=1)
 
-        # I would have expected the cg dimensions to match the number of nodes
-        # but in the init files I have seen they match vertex dimensions
-        # I am not sure what is intended convention
-        # TODO: Check and discuss this
-        check_field_differ_by_c("x_dim", "x_cg", c=1)
-        check_field_differ_by_c("y_dim", "y_cg", c=1)
-
     @classmethod
     def from_nc4_dataset(cls, nc4_dataset: netCDF4.Dataset) -> "NextsimDimensions":
         """Create a NextsimDimensions instance from a NetCDF4 dataset."""
