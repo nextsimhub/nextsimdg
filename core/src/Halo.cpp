@@ -488,7 +488,6 @@ void Halo::rotateTopEdgeInBuffer()
     }
 
     // Correct the corners
-    // FIXME: there should be nicer way to do it
     for (const auto corner : { Corner::TOP_LEFT, Corner::TOP_RIGHT }) {
         auto hasCorner = metadata.cornerRanks[corner].size();
         if (!hasCorner) {
