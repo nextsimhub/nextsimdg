@@ -2,6 +2,7 @@
 
 import warnings
 from dataclasses import dataclass, fields
+from typing import ClassVar
 
 import netCDF4
 
@@ -98,9 +99,16 @@ class Field:
     def __init__(self, nc4_var: netCDF4.Variable) -> None:
         self.nc4_var = nc4_var
 
+    @property
+    def name(self) -> str:
+        """Return the name of the field."""
+        return self.nc4_var.name
+
 
 class HField(Field):
     """Element constant (DG=0) field."""
+
+    dims = ("y_dim", "x_dim")
 
     def __init__(self, nc4_var: netCDF4.Variable) -> None:
         super().__init__(nc4_var)
@@ -109,6 +117,8 @@ class HField(Field):
 class DGField(Field):
     """Discontinuous Galerkin field."""
 
+    dims = ("y_dim", "x_dim", "dg_comp")
+
     def __init__(self, nc4_var: netCDF4.Variable) -> None:
         super().__init__(nc4_var)
 
@@ -116,12 +126,16 @@ class DGField(Field):
 class DGStress(Field):
     """Discontinuous Galerkin field representing stress."""
 
+    dims = ("y_dim", "x_dim", "dgstress_comp")
+
     def __init__(self, nc4_var: netCDF4.Variable) -> None:
         super().__init__(nc4_var)
 
 
 class CoordinateField(Field):
     """Field representing grid coordinates."""
+
+    dims = ("y_vertex", "x_vertex", "ncoords")
 
     def __init__(self, nc4_var: netCDF4.Variable) -> None:
         super().__init__(nc4_var)
@@ -138,6 +152,119 @@ class CoordinateVariable(Field):
 
     def __init__(self, nc4_var: netCDF4.Variable) -> None:
         super().__init__(nc4_var)
+
+
+def _warn_about_dtype_conversion(dest: Field, src: Field) -> None:
+    """Warn about a type conversion between fields."""
+    if dest.nc4_var.dtype != src.nc4_var.dtype:
+        msg = (
+            f"Conversion on copy {src.name}({src.nc4_var.dtype}) -> "
+            f"{dest.name}({dest.nc4_var.dtype})."
+        )
+        warnings.warn(msg, stacklevel=2)
+
+
+def _copy_attr_without_fillvalue(dest: netCDF4.Variable, src: netCDF4.Variable) -> None:
+    """Copy attributes from one Field to another.
+
+    Ignores 'missing_value' and '_FillValue' attributes since they need to be
+    set on creation of the variable.
+    """
+    for attr_name in src.ncattrs():
+        if attr_name not in ["missing_value", "_FillValue"]:
+            setattr(dest, attr_name, getattr(src, attr_name))
+
+
+def _homogeneous_field_copy(dest: Field, src: Field) -> None:
+    """Copy a field without changing its type.
+
+    Parameters
+    ----------
+    dest : Field
+        The destination field to copy to.
+    src : Field
+        The source field to copy from.
+    """
+    if dest.nc4_var.shape != src.nc4_var.shape:
+        msg = (
+            f"Cannot copy fields with different shapes: "
+            f"{dest.nc4_var.shape} and {src.nc4_var.shape}."
+        )
+        raise ValueError(msg)
+    if dest.nc4_var.dimensions != src.nc4_var.dimensions:
+        msg = (
+            f"Cannot copy fields with different dimensions: "
+            f"{dest.nc4_var.dimensions} and {src.nc4_var.dimensions}."
+        )
+        raise ValueError(msg)
+
+    _warn_about_dtype_conversion(dest, src)
+    _copy_attr_without_fillvalue(dest.nc4_var, src.nc4_var)
+
+    # Copy data
+    dest.nc4_var[:] = src.nc4_var[:]
+
+
+def _field_copy_dgfield_from_hfield(dest: DGField, src: HField) -> None:
+    """Copy an HField to a DGField.
+
+    The XIOS expects the some fields to be given as DGFields on input even
+    though nextsim with ParaGridIO takes them as HFields (element constants).
+
+    To read input correctly we need to pad the higher components with zeros to
+    project the fields correctly.
+
+    Parameters
+    ----------
+    dest : DGField
+        The destination DGField to copy to.
+    src : HField
+        The source HField to copy from.
+    """
+    if dest.nc4_var.shape[:2] != src.nc4_var.shape:
+        msg = (
+            f"Cannot copy HField to DGField with different spatial shapes: "
+            f"{dest.nc4_var.shape[:2]} and {src.nc4_var.shape}."
+        )
+        raise ValueError(msg)
+    if dest.nc4_var.dimensions[:2] != src.nc4_var.dimensions:
+        msg = (
+            f"Cannot copy HField to DGField with different spatial dimensions: "
+            f"{dest.nc4_var.dimensions[:2]} and {src.nc4_var.dimensions}."
+        )
+        raise ValueError(msg)
+
+    _warn_about_dtype_conversion(dest, src)
+    _copy_attr_without_fillvalue(dest.nc4_var, src.nc4_var)
+
+    # Copy data with 0 padding
+    dest.nc4_var[:, :, 0] = src.nc4_var[:]
+    dest.nc4_var[:, :, 1:] = 0.0  # Fill remaining components with zeros
+
+
+def _heterogeneous_field_copy(dest: Field, src: Field) -> None:
+    """Copy a field to another field of a different type.
+
+    Parameters
+    ----------
+    dest : Field
+        The destination field to copy to.
+    src : Field
+        The source field to copy from.
+    """
+    match (dest, src):
+        case (DGField(), HField()):
+            _field_copy_dgfield_from_hfield(dest, src)
+        case _:
+            msg = f"Copying from {type(src).__name__} to {type(dest).__name__} is not supported."
+            raise NotImplementedError(msg)
+
+
+def copy_field(dest: Field, src: Field) -> None:
+    if type(dest) is type(src):
+        _homogeneous_field_copy(dest, src)
+    else:
+        _heterogeneous_field_copy(dest, src)
 
 
 @dataclass(frozen=True)
@@ -166,13 +293,13 @@ def try_convert_to_field(var: netCDF4.Variable) -> Field | ConversionError:
     # independent. We can do this by converting the tuple to a set.
     dim_name_set = set(var.dimensions)
 
-    if dim_name_set == {"x_dim", "y_dim"}:
+    if dim_name_set == set(HField.dims):
         return HField(var)
-    elif dim_name_set == {"x_dim", "y_dim", "dg_comp"}:
+    elif dim_name_set == set(DGField.dims):
         return DGField(var)
-    elif dim_name_set == {"x_dim", "y_dim", "dgstress_comp"}:
+    elif dim_name_set == set(DGStress.dims):
         return DGStress(var)
-    elif dim_name_set == {"x_vertex", "y_vertex", "ncoords"}:
+    elif dim_name_set == set(CoordinateField.dims):
         return CoordinateField(var)
     elif len(dim_name_set) == 1 and var.name in dim_name_set:
         return CoordinateVariable(var)
@@ -212,6 +339,17 @@ class ParaGridIOInitDataset:
 class XIOSInitBuilder:
     """Builder for XIOS init files."""
 
+    # Specific names require specific type
+    DEFINED_FIELD_TYPES: ClassVar[dict[str, Field]] = {
+        "hice": DGField,
+        "cice": DGField,
+        "hsnow": DGField,
+        "u": HField,
+        "v": HField,
+        "mask": HField,
+        "coords": CoordinateField,
+    }
+
     def __init__(self, dims: NextsimDimensions, path: str, *, dtype="f8") -> None:
         self._dataset = netCDF4.Dataset(path, "w")
         self._dtype = dtype
@@ -229,6 +367,22 @@ class XIOSInitBuilder:
         for dim_name in ["x_dim", "y_dim", "x_vertex", "y_vertex", "x_cg", "y_cg"]:
             var = self._dataset.createVariable(dim_name, self._dtype, (dim_name,))
             self._fields[dim_name] = CoordinateVariable(var)
+
+    def _define_new_variable(self, name: str, field_type: type) -> Field:
+        dim_names = field_type.dims
+        var = self._dataset.createVariable(name, self._dtype, dim_names)
+        self._fields[name] = field_type(var)
+        return self._fields[name]
+
+    def add_field(self, old_field: Field) -> None:
+        """Add a field to the dataset."""
+        new_field_type = self.DEFINED_FIELD_TYPES.get(old_field.name, type(old_field))
+        if issubclass(new_field_type, CoordinateVariable):
+            msg = "Better error message..."
+            raise ValueError(msg)
+        new_field = self._define_new_variable(old_field.name, new_field_type)
+
+        copy_field(new_field, old_field)
 
     def __del__(self) -> None:
         """Close the open resources."""
