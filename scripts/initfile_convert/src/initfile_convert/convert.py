@@ -5,6 +5,8 @@ from dataclasses import dataclass, fields
 
 import netCDF4
 
+from . import variables
+
 
 @dataclass(frozen=True, kw_only=True)
 class NextsimDimensions:
@@ -75,3 +77,28 @@ class NextsimDimensions:
             field.name: extract_dim_value(field.name) for field in fields(cls)
         }
         return cls(**dim_values)
+
+
+class ParaGridIOInitDataset:
+    """Wrapper around a NetCDF4 datasaet for ParaGridIO init files.
+
+    One can access variables but their lifetime is tied to the lifetime of this
+    class. Be careful to avoid dangling references.
+    """
+
+    def __init__(self, path: str) -> None:
+        self._dataset = netCDF4.Dataset(path, "r")
+
+        self._dimensions = NextsimDimensions.from_nc4_dataset(self.dataset)
+
+        self.fields = {}
+        for var_name, var in self.dataset.variables.items():
+            field_or_error = variables.try_convert_to_field(var)
+            if isinstance(field_or_error, variables.ConversionError):
+                warnings.warn(field_or_error.msg, stacklevel=1)
+                continue
+            self.fields[var_name] = field_or_error
+
+    def __del__(self) -> None:
+        """Close the open resources."""
+        self.dataset.close()
