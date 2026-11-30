@@ -374,13 +374,24 @@ class XIOSInitBuilder:
         self._fields[name] = field_type(var)
         return self._fields[name]
 
-    def add_field(self, old_field: Field) -> None:
-        """Add a field to the dataset."""
+    def add_field(self, old_field: Field, name: str | None = None) -> None:
+        """
+        Add a field to the dataset.
+
+        Parameters
+        ----------
+        old_field : Field
+            The field to copy from.
+        name : str | None, optional
+            The name of the new field. If None, the name of the old field is used.
+        """
         new_field_type = self.DEFINED_FIELD_TYPES.get(old_field.name, type(old_field))
+        new_field_name = name if name is not None else old_field.name
+
         if issubclass(new_field_type, CoordinateVariable):
             msg = "Better error message..."
             raise ValueError(msg)
-        new_field = self._define_new_variable(old_field.name, new_field_type)
+        new_field = self._define_new_variable(new_field_name, new_field_type)
 
         copy_field(new_field, old_field)
 
