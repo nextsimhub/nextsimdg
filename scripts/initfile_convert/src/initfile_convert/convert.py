@@ -141,7 +141,7 @@ class CoordinateField(Field):
         super().__init__(nc4_var)
 
 
-class CoordinateVariable(Field):
+class CoordinateVariable:
     """NetCDF 'coordinate variable' type.
 
     In NetCDF User Guide 'coordinate variables' are special rank-1 variables
@@ -151,7 +151,12 @@ class CoordinateVariable(Field):
     """
 
     def __init__(self, nc4_var: netCDF4.Variable) -> None:
-        super().__init__(nc4_var)
+        self.nc4_var = nc4_var
+
+    @property
+    def name(self) -> str:
+        """Return the name of the coordinate variable."""
+        return self.nc4_var.name
 
 
 def _warn_about_dtype_conversion(dest: Field, src: Field) -> None:
@@ -274,8 +279,10 @@ class ConversionError:
     msg: str
 
 
-def try_convert_to_field(var: netCDF4.Variable) -> Field | ConversionError:
-    """Try to convert a netCDF4 variable to a Field type.
+def try_convert_to_field(
+    var: netCDF4.Variable,
+) -> Field | CoordinateVariable | ConversionError:
+    """Try to convert a netCDF4 variable to a Field or CoordinateVariable type.
 
     Parameters
     ----------
@@ -284,7 +291,7 @@ def try_convert_to_field(var: netCDF4.Variable) -> Field | ConversionError:
 
     Returns
     -------
-    Field | ConversionError
+    Field | CoordinateVariable | ConversionError
         Returns a converted field wrapper if successful. Otherwise returns
         a ConversionError with a message describing the failure.
     """
@@ -323,13 +330,18 @@ class ParaGridIOInitDataset:
 
         self._dimensions = NextsimDimensions.from_nc4_dataset(self._dataset)
 
-        self._fields = {}
+        self._fields: dict[str, Field] = {}
+        self._coordinate_variables: dict[str, CoordinateVariable] = {}
         for var_name, var in self._dataset.variables.items():
             field_or_error = try_convert_to_field(var)
-            if isinstance(field_or_error, ConversionError):
-                warnings.warn(field_or_error.msg, stacklevel=1)
-                continue
-            self._fields[var_name] = field_or_error
+            match field_or_error:
+                case ConversionError():
+                    warnings.warn(field_or_error.msg, stacklevel=1)
+                    continue
+                case CoordinateVariable():
+                    self._coordinate_variables[var_name] = field_or_error
+                case Field():
+                    self._fields[var_name] = field_or_error
 
     @property
     def dimensions(self) -> NextsimDimensions:
@@ -340,6 +352,11 @@ class ParaGridIOInitDataset:
     def fields(self) -> dict[str, Field]:
         """Return the fields in the dataset."""
         return self._fields
+
+    @property
+    def coordinate_variables(self) -> dict[str, CoordinateVariable]:
+        """Return the coordinate variables in the dataset."""
+        return self._coordinate_variables
 
     def __del__(self) -> None:
         """Close the open resources."""
@@ -364,7 +381,8 @@ class XIOSInitBuilder:
         self._dataset = netCDF4.Dataset(path, "w")
         self._dtype = dtype
         self._dimensions = dims
-        self._fields = {}
+        self._fields: dict[str, Field] = {}
+        self._coordinate_variables: dict[str, CoordinateVariable] = {}
 
         self._dimensions.add_to_nc4_dataset(self._dataset)
         self._make_coordinate_variables()
@@ -376,7 +394,17 @@ class XIOSInitBuilder:
         """
         for dim_name in ["x_dim", "y_dim", "x_vertex", "y_vertex", "x_cg", "y_cg"]:
             var = self._dataset.createVariable(dim_name, self._dtype, (dim_name,))
-            self._fields[dim_name] = CoordinateVariable(var)
+            self._coordinate_variables[dim_name] = CoordinateVariable(var)
+
+    @property
+    def fields(self) -> dict[str, Field]:
+        """Return the fields in the dataset."""
+        return self._fields
+
+    @property
+    def coordinate_variables(self) -> dict[str, CoordinateVariable]:
+        """Return the coordinate variables in the dataset."""
+        return self._coordinate_variables
 
     def _define_new_variable(self, name: str, field_type: type) -> Field:
         dim_names = field_type.dims
@@ -398,12 +426,6 @@ class XIOSInitBuilder:
         new_field_type = self.DEFINED_FIELD_TYPES.get(old_field.name, type(old_field))
         new_field_name = name if name is not None else old_field.name
 
-        if issubclass(new_field_type, CoordinateVariable):
-            msg = (
-                f"Cannot add a coordinate variable '{new_field_name}' to the dataset. "
-                "Coordinate variables are automatically created for each dimension."
-            )
-            raise ValueError(msg)
         new_field = self._define_new_variable(new_field_name, new_field_type)
 
         copy_field(new_field, old_field)
