@@ -76,6 +76,21 @@ class NextsimDimensions:
         }
         return cls(**dim_values)
 
+    def add_to_nc4_dataset(self, nc4_dataset: netCDF4.Dataset) -> None:
+        """Add dimensions to a NetCDF4 dataset."""
+        for field in fields(self):
+            dim_name = field.name
+            dim_size = getattr(self, dim_name)
+            nc4_dataset.createDimension(dim_name, dim_size)
+
+    def clone_and_mutate(self, **kwargs) -> "NextsimDimensions":
+        """Create a new instance with some dimensions changed."""
+        current_values = {
+            field.name: getattr(self, field.name) for field in fields(self)
+        }
+        current_values.update(kwargs)
+        return NextsimDimensions(**current_values)
+
 
 class Field:
     """Base class for all field types."""
@@ -188,6 +203,32 @@ class ParaGridIOInitDataset:
                 warnings.warn(field_or_error.msg, stacklevel=1)
                 continue
             self._fields[var_name] = field_or_error
+
+    def __del__(self) -> None:
+        """Close the open resources."""
+        self._dataset.close()
+
+
+class XIOSInitBuilder:
+    """Builder for XIOS init files."""
+
+    def __init__(self, dims: NextsimDimensions, path: str, *, dtype="f8") -> None:
+        self._dataset = netCDF4.Dataset(path, "w")
+        self._dtype = dtype
+        self._dimensions = dims
+        self._fields = {}
+
+        self._dimensions.add_to_nc4_dataset(self._dataset)
+        self._make_coordinate_variables()
+
+    def _make_coordinate_variables(self) -> None:
+        """Add necessary coordinate variables to the dataset.
+
+        Does not fill them with values.
+        """
+        for dim_name in ["x_dim", "y_dim", "x_vertex", "y_vertex", "x_cg", "y_cg"]:
+            var = self._dataset.createVariable(dim_name, self._dtype, (dim_name,))
+            self._fields[dim_name] = CoordinateVariable(var)
 
     def __del__(self) -> None:
         """Close the open resources."""
