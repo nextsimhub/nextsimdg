@@ -31,7 +31,7 @@ namespace HaloExchange {
         case ModelArray::Type::DG:
         case ModelArray::Type::DGSTRESS:
             // The DG corrections were obtained in private communication from
-            // Thomas Richter
+            // Thomas Richter (GitHub username: winzerle)
             // They should be valid for up to DG=8
             // This assumes basis functions as given below and (x -> -x and y -> -y)
             // coordinate change. (Table reproduced from Thomas' email)
