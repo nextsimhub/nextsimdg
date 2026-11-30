@@ -181,14 +181,14 @@ class ParaGridIOInitDataset:
 
         self._dimensions = NextsimDimensions.from_nc4_dataset(self._dataset)
 
-        self.fields = {}
+        self._fields = {}
         for var_name, var in self._dataset.variables.items():
             field_or_error = try_convert_to_field(var)
             if isinstance(field_or_error, ConversionError):
                 warnings.warn(field_or_error.msg, stacklevel=1)
                 continue
-            self.fields[var_name] = field_or_error
+            self._fields[var_name] = field_or_error
 
     def __del__(self) -> None:
         """Close the open resources."""
-        self.dataset.close()
+        self._dataset.close()
