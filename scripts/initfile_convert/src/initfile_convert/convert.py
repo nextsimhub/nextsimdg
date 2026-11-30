@@ -210,8 +210,8 @@ def _homogeneous_field_copy(dest: Field, src: Field) -> None:
     dest.nc4_var[:] = src.nc4_var[:]
 
 
-def _field_copy_dgfield_from_hfield(dest: DGField, src: HField) -> None:
-    """Copy an HField to a DGField.
+def _field_copy_dgfield_from_hfield(dest: DGField | DGStress, src: HField) -> None:
+    """Copy an HField to a DGField or DGStress.
 
     The XIOS expects the some fields to be given as DGFields on input even
     though nextsim with ParaGridIO takes them as HFields (element constants).
@@ -221,8 +221,8 @@ def _field_copy_dgfield_from_hfield(dest: DGField, src: HField) -> None:
 
     Parameters
     ----------
-    dest : DGField
-        The destination DGField to copy to.
+    dest : DGField | DGStress
+        The destination DG field to copy to.
     src : HField
         The source HField to copy from.
     """
@@ -247,6 +247,39 @@ def _field_copy_dgfield_from_hfield(dest: DGField, src: HField) -> None:
     dest.nc4_var[:, :, 1:] = 0.0  # Fill remaining components with zeros
 
 
+def _field_copy_hfield_from_dgfield(dest: HField, src: DGField | DGStress) -> None:
+    """Copy a DGField or DGStress to an HField.
+
+    Takes only the element-constant (first) component; higher components
+    are dropped.
+
+    Parameters
+    ----------
+    dest : HField
+        The destination HField to copy to.
+    src : DGField | DGStress
+        The source DG field to copy from.
+    """
+    if dest.nc4_var.shape != src.nc4_var.shape[:2]:
+        msg = (
+            f"Cannot copy DG field to HField with different spatial shapes: "
+            f"{dest.nc4_var.shape} and {src.nc4_var.shape[:2]}."
+        )
+        raise ValueError(msg)
+    if dest.nc4_var.dimensions != src.nc4_var.dimensions[:2]:
+        msg = (
+            f"Cannot copy DG field to HField with different spatial dimensions: "
+            f"{dest.nc4_var.dimensions} and {src.nc4_var.dimensions[:2]}."
+        )
+        raise ValueError(msg)
+
+    _warn_about_dtype_conversion(dest, src)
+    _copy_attr_without_fillvalue(dest.nc4_var, src.nc4_var)
+
+    # Copy the element-constant component
+    dest.nc4_var[:] = src.nc4_var[:, :, 0]
+
+
 def _heterogeneous_field_copy(dest: Field, src: Field) -> None:
     """Copy a field to another field of a different type.
 
@@ -258,8 +291,10 @@ def _heterogeneous_field_copy(dest: Field, src: Field) -> None:
         The source field to copy from.
     """
     match (dest, src):
-        case (DGField(), HField()):
+        case (DGField() | DGStress(), HField()):
             _field_copy_dgfield_from_hfield(dest, src)
+        case (HField(), DGField() | DGStress()):
+            _field_copy_hfield_from_dgfield(dest, src)
         case _:
             msg = f"Copying from {type(src).__name__} to {type(dest).__name__} is not supported."
             raise NotImplementedError(msg)
