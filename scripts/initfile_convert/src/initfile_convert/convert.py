@@ -399,7 +399,10 @@ class XIOSInitBuilder:
         new_field_name = name if name is not None else old_field.name
 
         if issubclass(new_field_type, CoordinateVariable):
-            msg = "Better error message..."
+            msg = (
+                f"Cannot add a coordinate variable '{new_field_name}' to the dataset. "
+                "Coordinate variables are automatically created for each dimension."
+            )
             raise ValueError(msg)
         new_field = self._define_new_variable(new_field_name, new_field_type)
 
