@@ -300,13 +300,10 @@ void Halo::recvPositions(int& fromRank, size_t& count, size_t& disp, size_t& rec
         switch (corner) {
         case Corner::TOP_LEFT:
             return Corner::BOTTOM_RIGHT;
-            break;
         case Corner::TOP_RIGHT:
             return Corner::BOTTOM_LEFT;
-            break;
         default:
             throw std::runtime_error("Halo :: Invalid corner enum for tripolar fold");
-            break;
         }
     };
 
@@ -328,7 +325,6 @@ void Halo::recvPositions(int& fromRank, size_t& count, size_t& disp, size_t& rec
             return disp;
         default:
             throw std::runtime_error("Halo :: Invalid corner enum");
-            break;
         }
     };
 
