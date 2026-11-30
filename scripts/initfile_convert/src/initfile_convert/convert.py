@@ -112,6 +112,19 @@ class CoordinateField(Field):
         super().__init__(nc4_var)
 
 
+class CoordinateVariable(Field):
+    """NetCDF 'coordinate variable' type.
+
+    In NetCDF User Guide 'coordinate variables' are special rank-1 variables
+    that represent the coordinates of a dimension.
+
+    They are identified by their name matching their dimension name.
+    """
+
+    def __init__(self, nc4_var: netCDF4.Variable) -> None:
+        super().__init__(nc4_var)
+
+
 @dataclass(frozen=True)
 class ConversionError:
     """Error type for failed conversions."""
@@ -146,6 +159,8 @@ def try_convert_to_field(var: netCDF4.Variable) -> Field | ConversionError:
         return DGStress(var)
     elif dim_name_set == {"x_vertex", "y_vertex", "ncoords"}:
         return CoordinateField(var)
+    elif len(dim_name_set) == 1 and var.name in dim_name_set:
+        return CoordinateVariable(var)
     else:
         msg = (
             f"Variable '{var.name}' has unrecognized dimensions: {dim_name_set}."
