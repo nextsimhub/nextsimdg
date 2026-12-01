@@ -169,8 +169,6 @@ void ParametricMesh::readmesh(std::string fname)
                   << "             " << nelements << " elements,  " << nnodes << " nodes"
                   << std::endl;
     }
-
-    // elementArea.clear();
     precalculate_area();
 }
 
@@ -193,7 +191,6 @@ void ParametricMesh::coordinatesFromModelArray(const ModelArray& coords)
         vertices(idx, 0) = coords.components(idx)[0];
         vertices(idx, 1) = coords.components(idx)[1];
     }
-    // elementArea.clear();
     precalculate_area();
 }
 
