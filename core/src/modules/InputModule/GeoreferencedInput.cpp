@@ -659,31 +659,27 @@ bool GeoreferencedInput::findLocalCoordinates(const size_t k, const double x00, 
 }
 
 #if USE_KOKKOS
-namespace {
+template <typename DataView, typename IndexView, typename WeightView>
+static void interpolateSpatiallyOnDevice(const DataView& data, const IndexView& ij00,
+    const IndexView& ij10, const IndexView& ij01, const IndexView& ij11, const WeightView& xi,
+    const WeightView& eta, const DeviceViewMA& result)
+{
+    ModelComponent::overElementsAuto(OVER_ELEMENTS_LAMBDA(const ElementIndex i) {
+        const FloatType f00 = data(ij00[i]);
+        const FloatType f10 = data(ij10[i]);
+        const FloatType f01 = data(ij01[i]);
+        const FloatType f11 = data(ij11[i]);
 
-    template <typename DataView, typename IndexView, typename WeightView>
-    void interpolateSpatiallyOnDevice(const DataView& data, const IndexView& ij00,
-        const IndexView& ij10, const IndexView& ij01, const IndexView& ij11, const WeightView& xi,
-        const WeightView& eta, const DeviceViewMA& result)
-    {
-        ModelComponent::overElementsAuto(OVER_ELEMENTS_LAMBDA(const ElementIndex i) {
-            const FloatType f00 = data(ij00[i]);
-            const FloatType f10 = data(ij10[i]);
-            const FloatType f01 = data(ij01[i]);
-            const FloatType f11 = data(ij11[i]);
+        const auto xii = static_cast<FloatType>(xi(i));
+        const auto etai = static_cast<FloatType>(eta(i));
 
-            const auto xii = static_cast<FloatType>(xi(i));
-            const auto etai = static_cast<FloatType>(eta(i));
+        const FloatType N00 = (1 - xii) * (1 - etai);
+        const FloatType N10 = xii * (1 - etai);
+        const FloatType N01 = (1 - xii) * etai;
+        const FloatType N11 = xii * etai;
 
-            const FloatType N00 = (1 - xii) * (1 - etai);
-            const FloatType N10 = xii * (1 - etai);
-            const FloatType N01 = (1 - xii) * etai;
-            const FloatType N11 = xii * etai;
-
-            result(i, 0) = N00 * f00 + N10 * f10 + N01 * f01 + N11 * f11;
-        });
-    }
-
+        result(i, 0) = N00 * f00 + N10 * f10 + N01 * f01 + N11 * f11;
+    });
 }
 #endif
 
