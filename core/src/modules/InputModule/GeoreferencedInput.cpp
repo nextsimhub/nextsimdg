@@ -415,7 +415,7 @@ void GeoreferencedInput::findCellByWalking(
             ij[0] += dij[0];
             ij[1] += dij[1];
 
-            if (ij[0] < 0 || ij[1] < 0 || ij[0] >= dims[0] || ij[1] >= dims[1]) {
+            if (ij[0] >= dims[0] || ij[1] >= dims[1]) {
                 throw std::out_of_range("GeoreferencedInput::findCellByWalking: Point "
                     + std::to_string(targetLon) + ", " + std::to_string(targetLat)
                     + " is outside the grid.\n");
@@ -658,6 +658,35 @@ bool GeoreferencedInput::findLocalCoordinates(const size_t k, const double x00, 
     return true;
 }
 
+#if USE_KOKKOS
+namespace {
+
+    template <typename DataView, typename IndexView, typename WeightView>
+    void interpolateSpatiallyOnDevice(const DataView& data, const IndexView& ij00,
+        const IndexView& ij10, const IndexView& ij01, const IndexView& ij11, const WeightView& xi,
+        const WeightView& eta, const DeviceViewMA& result)
+    {
+        ModelComponent::overElementsAuto(OVER_ELEMENTS_LAMBDA(const ElementIndex i) {
+            const FloatType f00 = data(ij00[i]);
+            const FloatType f10 = data(ij10[i]);
+            const FloatType f01 = data(ij01[i]);
+            const FloatType f11 = data(ij11[i]);
+
+            const auto xii = static_cast<FloatType>(xi(i));
+            const auto etai = static_cast<FloatType>(eta(i));
+
+            const FloatType N00 = (1 - xii) * (1 - etai);
+            const FloatType N10 = xii * (1 - etai);
+            const FloatType N01 = (1 - xii) * etai;
+            const FloatType N11 = xii * etai;
+
+            result(i, 0) = N00 * f00 + N10 * f10 + N01 * f01 + N11 * f11;
+        });
+    }
+
+}
+#endif
+
 GeoreferencedInput::ForcingDataMap GeoreferencedInput::interpolateSpatially(
     const RawDataMap<FloatType>& rawData) const
 {
@@ -683,22 +712,8 @@ GeoreferencedInput::ForcingDataMap GeoreferencedInput::interpolateSpatially(
         const auto dataDevice = makeKokkosDeviceViewMap<MakeViewOptions::ALWAYS_COPY>("data", data);
         DeviceViewMA maDevice(Kokkos::ViewAllocateWithoutInitializing("interpolated field"),
             ma.getDataRef().rows(), ma.getDataRef().cols());
-        overElementsAuto(OVER_ELEMENTS_LAMBDA(const ElementIndex i) {
-            const FloatType f00 = dataDevice(ij00Device[i]);
-            const FloatType f10 = dataDevice(ij10Device[i]);
-            const FloatType f01 = dataDevice(ij01Device[i]);
-            const FloatType f11 = dataDevice(ij11Device[i]);
-
-            const auto xii = static_cast<FloatType>(xiDevice(i));
-            const auto etai = static_cast<FloatType>(etaDevice(i));
-
-            const FloatType N00 = (1 - xii) * (1 - etai);
-            const FloatType N10 = xii * (1 - etai);
-            const FloatType N01 = (1 - xii) * etai;
-            const FloatType N11 = xii * etai;
-
-            maDevice(i, 0) = N00 * f00 + N10 * f10 + N01 * f01 + N11 * f11;
-        });
+        interpolateSpatiallyOnDevice(dataDevice, ij00Device, ij10Device, ij01Device, ij11Device,
+            xiDevice, etaDevice, maDevice);
         state.emplace(name, std::move(maDevice));
 #else
         overElementsAuto(OVER_ELEMENTS_LAMBDA(const ElementIndex i) {
