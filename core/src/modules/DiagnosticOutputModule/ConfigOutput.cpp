@@ -182,40 +182,51 @@ void ConfigOutput::outputState(const ModelState& diagState)
     auto addToState = [averagingFactor](const std::string& name, ModelState& state,
                           const ModelArray& modelArray) -> void {
         if (state.data.count(name) == 0) {
-            state.data[name] = ModelArray(modelArray.getType());
+            state.data[name] = ModelArray(ModelArray::Type::H);
             state.data.at(name).reinitialize();
         }
-        state.data.at(name) += modelArray * averagingFactor;
+        auto& stateAlias = state.data.at(name);
+#pragma omp parallel for
+        for (size_t i = 0; i < stateAlias.size(); ++i) {
+            stateAlias[i] += modelArray.component(0)[i] * averagingFactor;
+        }
     };
 
     // Output every entry in storeData, as either its external name if
     // defined, or as its internal name.
     for (const auto& [internalName, arrayRef] : storeData) {
-        if (const ModelArray& modelArray = arrayRef.getHostRO(); modelArray.trueSize()) {
-            if (reverseExternalNames.count(internalName)) {
-                if (const auto& externalName = reverseExternalNames.at(internalName);
-                    outputAllTheFields || fieldsForOutput.count(externalName))
-                    addToState(externalName, state, modelArray);
-            } else {
-                if (outputAllTheFields)
-                    addToState(internalName, state, modelArray);
+        const std::string* outputName = nullptr;
+        if (reverseExternalNames.count(internalName)) {
+            const auto& externalName = reverseExternalNames.at(internalName);
+            if (outputAllTheFields || fieldsForOutput.count(externalName)) {
+                outputName = &externalName;
+            }
+        } else if (outputAllTheFields) {
+            outputName = &internalName;
+        }
+
+        if (outputName) {
+            const ModelArray& modelArray = arrayRef.getHostRO();
+            if (modelArray.trueSize()) {
+                addToState(*outputName, state, modelArray);
             }
         }
     }
 
     // Filter the passed state by the field names for output
-    for (const auto& [key, arrayRef] : diagState.data) {
-        // Avoid double counting
-        bool inStoreData;
-        if (externalNames.count(key)) {
-            inStoreData = storeData.count(externalNames.at(key)) > 0;
-        } else {
-            inStoreData = storeData.count(key) > 0;
-        }
-        if (!inStoreData && fieldsForOutput.count(key) > 0) {
-            addToState(key, state, arrayRef);
-        }
-    }
+    diagState.forEachDataReference(
+        [&](const std::string& key, const ModelState::DataReference& arrayRef) {
+            // Avoid double counting
+            bool inStoreData;
+            if (externalNames.count(key)) {
+                inStoreData = storeData.count(externalNames.at(key)) > 0;
+            } else {
+                inStoreData = storeData.count(key) > 0;
+            }
+            if (!inStoreData && fieldsForOutput.count(key) > 0) {
+                addToState(key, state, arrayRef());
+            }
+        });
 
     /*
      * Produce output either:
@@ -237,28 +248,18 @@ void ConfigOutput::outputState(const ModelState& diagState)
         Logged::info("ConfigOutput: Outputting " + std::to_string(state.data.size()) + " fields to "
             + currentFileName + " at " + meta.time().format() + "\n");
 
-        // Mask and toss out the higher order DG components
-        ModelState outputState = { .data = {}, .config = state.config };
-        for (const auto& [key, arrayRef] : state.data) {
-            auto modelArray = ModelArray(ModelArray::Type::H);
-            if (arrayRef.getType() == ModelArray::Type::DG)
-                modelArray.setData(arrayRef.component(0));
-            else
-                modelArray = arrayRef;
-
-            outputState.data[key] = mask(modelArray);
-        }
-
+        // Rotate the vectors first
         for (const auto& [u, v] : vectors) {
-            if (outputState.data.count(u) && outputState.data.count(v)) {
-                rotator->fromDisplacedPole(outputState.data.at(u), outputState.data.at(v));
-                outputState.data.at(u) = mask(outputState.data.at(u));
-                outputState.data.at(v) = mask(outputState.data.at(v));
-            }
+            if (state.data.count(u) && state.data.count(v))
+                rotator->fromDisplacedPole(state.data.at(u), state.data.at(v));
         }
 
-        meta.affixCoordinates(outputState);
-        StructureFactory::fileFromState(outputState, currentFileName, false);
+        // Mask the fields
+        for (const auto& [key, arrayRef] : state.data)
+            maskInPlace(state.data[key], MissingData::value());
+
+        meta.affixCoordinates(state);
+        StructureFactory::fileFromState(state, currentFileName, false);
         lastOutput = meta.time();
 
         // Reset output state
