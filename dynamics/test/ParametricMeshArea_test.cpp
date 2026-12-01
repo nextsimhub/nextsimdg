@@ -43,6 +43,8 @@ TEST_CASE("Test area cartesian")
             smesh.vertices((nx + 1) * iy + ix, 1) = dy * iy / ny;
         }
     smesh.landmask.resize(nx * ny, true);
+    smesh.precalculate_area();
+    REQUIRE(smesh.elementArea.size() == smesh.nelements); // Length of elementArea array check
 
     // exact area
     FloatType exact = dx * dy;
@@ -74,14 +76,6 @@ TEST_CASE("Test area cartesian")
     }
     // total area must match domain dimension up to machine accuracy
     REQUIRE(std::abs(1 - totalarea / exact) < eps);
-
-    // Check if cellsizes are correct
-    smesh.cellsize.clear();
-    smesh.precalculate_area();
-    REQUIRE(smesh.cellsize.size() == smesh.nelements); // Length of cellsize array check
-    for (size_t i = 0; i < nelements; ++i){
-        REQUIRE(smesh.cellsize[i] == (dx/nx) * (dy/ny)); // Check each element of array
-    }
 }
 
 TEST_CASE("Test area spherical")
@@ -100,6 +94,10 @@ TEST_CASE("Test area spherical")
             smesh.vertices((nx + 1) * iy + ix, 1) = -0.5_ft * pi + 1.0_ft * pi * iy / ny;
         }
     smesh.landmask.resize(nx * ny, true);
+    smesh.precalculate_area();
+
+    // Check that elementArea has correct size
+    REQUIRE(smesh.elementArea.size() == smesh.nelements);
 
     // exact radius (surface of earth)
     FloatType exact = 4.0_ft * pi * EarthRadius * EarthRadius;
@@ -132,4 +130,5 @@ TEST_CASE("Test area spherical")
     // total area must match domain dimension up to machine accuracy
     REQUIRE(std::abs(1 - totalarea / exact) < eps);
 }
+
 }

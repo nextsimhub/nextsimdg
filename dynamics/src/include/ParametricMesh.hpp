@@ -66,7 +66,7 @@ public:
      * if no landmask is given, all  elements are ice
      */
     std::vector<bool> landmask;
-    std::vector<FloatType> cellSize;
+    std::vector<FloatType> elementArea;
 
     ParametricMesh(const COORDINATES coords, int loglevel = -1)
         : CoordinateSystem(coords)
@@ -89,7 +89,7 @@ public:
         nelements = -1;
         periodic.clear();
         landmask.clear();
-	    cellsize.clear();
+	    elementArea.clear();
     }
 
     /*!
@@ -114,7 +114,7 @@ public:
     void TransformToRadians()
     {
         vertices *= M_PI / 180.0;
-        cellsize.clear();
+        // elementArea.clear();
 	    precalculate_area();
     }
 
@@ -142,7 +142,7 @@ public:
             vertices(i, 1) = asin(z2);
             vertices(i, 0) = atan2(y2, x2);
         }
-	    cellsize.clear();
+	    // elementArea.clear();
         precalculate_area();
     }
 
@@ -168,7 +168,7 @@ public:
             vertices(i, 1) = asin(z2);
             vertices(i, 0) = atan2(y2, x2);
         }
-        cellsize.clear();
+        // elementArea.clear();
 	    precalculate_area();
     }
 
@@ -393,7 +393,7 @@ public:
 
     FloatType hmin() const; //! returns the minimum mesh size
     FloatType area() const; //! returns the area of the domain
-    void precalculate_area(); //! returns the vector of cell size
+    void precalculate_area(); //! returns the vector of elementArea
 };
 } /* namespace Nextsim */
 

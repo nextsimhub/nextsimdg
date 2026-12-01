@@ -170,7 +170,7 @@ void ParametricMesh::readmesh(std::string fname)
                   << std::endl;
     }
 
-    cellsize.clear();
+    // elementArea.clear();
     precalculate_area();
 }
 
@@ -186,14 +186,14 @@ void ParametricMesh::coordinatesFromModelArray(const ModelArray& coords)
     nx = ModelArray::size(ModelArray::Dimension::X);
     ny = ModelArray::size(ModelArray::Dimension::Y);
     nelements = nx * ny;
-    cellsize.resize(nelements);
+    elementArea.resize(nelements);
     nnodes = (nx + 1) * (ny + 1);
     vertices.resize(nnodes, 2);
     for (size_t idx = 0; idx < nnodes; ++idx) {
         vertices(idx, 0) = coords.components(idx)[0];
         vertices(idx, 1) = coords.components(idx)[1];
     }
-    cellsize.clear();
+    // elementArea.clear();
     precalculate_area();
 }
 
@@ -228,12 +228,12 @@ FloatType ParametricMesh::hmin() const
  */
 FloatType ParametricMesh::area(const size_t eid) const
 {
-    assert(eid < cellsize.size());
-    return cellsize[eid];
+    assert(eid < elementArea.size());
+    return elementArea[eid];
     
 }
 /*!
- * Fills cellsize vector with area values
+ * Fills elementArea vector with area values
  */
 void ParametricMesh::precalculate_area()
 {
@@ -248,14 +248,14 @@ void ParametricMesh::precalculate_area()
     // Machine precision is only achieved for 3 GP. I propose to use only two, which still gives
     // 10^-9 rel. error.
 
-    cellsize.resize(nelements);
+    elementArea.resize(nelements);
     for (size_t eid = 0; eid < nelements; ++eid){ 
 	if (CoordinateSystem == CARTESIAN) {
-            cellsize[eid] = (ParametricTools::J<1>((*this), eid).array() * GAUSSWEIGHTS<1>.array()).sum();
+            elementArea[eid] = (ParametricTools::J<1>((*this), eid).array() * GAUSSWEIGHTS<1>.array()).sum();
         } else if (CoordinateSystem == SPHERICAL) {
             // In spherical coordinates cosine of the latitude and the square of the radius must be
             // added
-            cellsize[eid] = (ParametricTools::J<2>((*this), eid).array() * GAUSSWEIGHTS<2>.array()
+            elementArea[eid] = (ParametricTools::J<2>((*this), eid).array() * GAUSSWEIGHTS<2>.array()
                        * (ParametricTools::getGaussPointsInElement<2>((*this), eid).row(1).array())
                              .cos())
                        .sum()
