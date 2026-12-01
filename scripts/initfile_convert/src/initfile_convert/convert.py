@@ -1,6 +1,7 @@
 """Contains conversion functions for specific variable types."""
 
 import warnings
+from abc import ABC, abstractmethod
 from dataclasses import dataclass, fields
 from typing import ClassVar
 
@@ -346,8 +347,8 @@ def try_convert_to_field(
         return ConversionError(msg)
 
 
-class ParaGridIOInitDataset:
-    """Wrapper around a NetCDF4 datasaet for ParaGridIO init files.
+class InitDataset:
+    """Wrapper around a NetCDF4 dataset for nextsim init files.
 
     One can access variables but their lifetime is tied to the lifetime of this
     class. Be careful to avoid dangling references.
@@ -391,19 +392,16 @@ class ParaGridIOInitDataset:
         self._dataset.close()
 
 
-class XIOSInitBuilder:
-    """Builder for XIOS init files."""
+class ParaGridIOInitDataset(InitDataset):
+    """Wrapper around a NetCDF4 dataset for ParaGridIO init files."""
 
-    # Specific names require specific type
-    DEFINED_FIELD_TYPES: ClassVar[dict[str, Field]] = {
-        "hice": DGField,
-        "cice": DGField,
-        "hsnow": DGField,
-        "u": HField,
-        "v": HField,
-        "mask": HField,
-        "coords": CoordinateField,
-    }
+
+class XIOSInitDataset(InitDataset):
+    """Wrapper around a NetCDF4 dataset for XIOS init files."""
+
+
+class InitBuilder(ABC):
+    """Base builder for nextsim init files."""
 
     def __init__(self, dims: NextsimDimensions, path: str, *, dtype="f8") -> None:
         self._dataset = netCDF4.Dataset(path, "w")
@@ -413,16 +411,27 @@ class XIOSInitBuilder:
         self._coordinate_variables: dict[str, CoordinateVariable] = {}
 
         self._dimensions.add_to_nc4_dataset(self._dataset)
-        self._make_coordinate_variables()
+        self._post_init_hook()
 
-    def _make_coordinate_variables(self) -> None:
-        """Add necessary coordinate variables to the dataset.
-
-        Does not fill them with values.
+    @abstractmethod
+    def _select_type_of_field(self, old_field: Field) -> type[Field]:
         """
-        for dim_name in ["x_dim", "y_dim", "x_vertex", "y_vertex", "x_cg", "y_cg"]:
-            var = self._dataset.createVariable(dim_name, self._dtype, (dim_name,))
-            self._coordinate_variables[dim_name] = CoordinateVariable(var)
+        Select the type of field to create from the source field.
+
+        Parameters
+        ----------
+        old_field : Field
+            The field from the source dataset.
+
+        Returns
+        -------
+        type[Field]
+            The type of the field in the new dataset.
+        """
+
+    @abstractmethod
+    def _post_init_hook(self) -> None:
+        """Perform additional initialisation steps."""
 
     @property
     def fields(self) -> dict[str, Field]:
@@ -451,7 +460,7 @@ class XIOSInitBuilder:
         name : str | None, optional
             The name of the new field. If None, the name of the old field is used.
         """
-        new_field_type = self.DEFINED_FIELD_TYPES.get(old_field.name, type(old_field))
+        new_field_type = self._select_type_of_field(old_field)
         new_field_name = name if name is not None else old_field.name
 
         new_field = self._define_new_variable(new_field_name, new_field_type)
@@ -461,3 +470,48 @@ class XIOSInitBuilder:
     def __del__(self) -> None:
         """Close the open resources."""
         self._dataset.close()
+
+
+class XIOSInitBuilder(InitBuilder):
+    """Builder for XIOS init files."""
+
+    # Specific names require specific type
+    DEFINED_FIELD_TYPES: ClassVar[dict[str, type[Field]]] = {
+        "hice": DGField,
+        "cice": DGField,
+        "hsnow": DGField,
+        "u": HField,
+        "v": HField,
+        "mask": HField,
+        "coords": CoordinateField,
+    }
+
+    def _select_type_of_field(self, old_field: Field) -> type[Field]:
+        return self.DEFINED_FIELD_TYPES.get(old_field.name, type(old_field))
+
+    def _post_init_hook(self) -> None:
+        self._make_coordinate_variables()
+
+    def _make_coordinate_variables(self) -> None:
+        """Add necessary coordinate variables to the dataset.
+
+        Does not fill them with values.
+        """
+        for dim_name in ["x_dim", "y_dim", "x_vertex", "y_vertex", "x_cg", "y_cg"]:
+            var = self._dataset.createVariable(dim_name, self._dtype, (dim_name,))
+            self._coordinate_variables[dim_name] = CoordinateVariable(var)
+
+
+class ParaGridIOInitBuilder(InitBuilder):
+    """Builder for ParaGridIO init files.
+
+    ParaGridIO format stores all DG fields as HFields.
+    """
+
+    def _select_type_of_field(self, old_field: Field) -> type[Field]:
+        if isinstance(old_field, (DGField, DGStress)):
+            return HField
+        return type(old_field)
+
+    def _post_init_hook(self) -> None:
+        pass
