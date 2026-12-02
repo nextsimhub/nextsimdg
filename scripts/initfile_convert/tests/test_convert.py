@@ -44,3 +44,52 @@ def test_paragrid2xios(tmp_path: Path) -> None:
 
     diff = helpers.diff_cdl(output_cdl, case_dir / "expected.cdl")
     assert diff == "", f"CDL output differs from expected.cdl:\n{diff}"
+
+
+def test_xios2paragrid(tmp_path: Path) -> None:
+    """Convert a small XIOS grid back to ParaGridIO (default cartesian grid).
+
+    Compares the ncdump output against expected.cdl in tests/xios2paragrid/.
+    """
+    case_dir = TESTS_DIR / "xios2paragrid"
+    input_nc = tmp_path / "input.nc"
+    output_nc = tmp_path / "output.nc"
+    output_cdl = tmp_path / "output.cdl"
+
+    helpers.cdl_to_nc(case_dir / "input.cdl", input_nc)
+
+    result = CliRunner().invoke(
+        main, ["xios2paragrid", str(input_nc), str(output_nc)]
+    )
+    assert result.exit_code == 0, f"CLI failed:\n{result.output}"
+
+    helpers.nc_to_cdl(output_nc, output_cdl)
+
+    diff = helpers.diff_cdl(output_cdl, case_dir / "expected.cdl")
+    assert diff == "", f"CDL output differs from expected.cdl:\n{diff}"
+
+
+def test_xios2paragrid_spherical(tmp_path: Path) -> None:
+    """Convert a minimal XIOS grid to ParaGridIO with a spherical grid.
+
+    With --grid spherical the longitude/latitude names are kept.
+    Compares the ncdump output against expected.cdl in
+    tests/xios2paragrid_spherical/.
+    """
+    case_dir = TESTS_DIR / "xios2paragrid_spherical"
+    input_nc = tmp_path / "input.nc"
+    output_nc = tmp_path / "output.nc"
+    output_cdl = tmp_path / "output.cdl"
+
+    helpers.cdl_to_nc(case_dir / "input.cdl", input_nc)
+
+    result = CliRunner().invoke(
+        main,
+        ["xios2paragrid", str(input_nc), str(output_nc), "--grid", "spherical"],
+    )
+    assert result.exit_code == 0, f"CLI failed:\n{result.output}"
+
+    helpers.nc_to_cdl(output_nc, output_cdl)
+
+    diff = helpers.diff_cdl(output_cdl, case_dir / "expected.cdl")
+    assert diff == "", f"CDL output differs from expected.cdl:\n{diff}"
