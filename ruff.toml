@@ -44,6 +44,9 @@ ignore = ["SIM108", "RUF002", "E501",
 "dynamics/ParametricMesh/netcdf2dynamics2.py" = [
   "S101",  # Use of assert detected  # TODO: enforce this
 ]
+"test_*.py" = [
+  "S101", # Use of asserts in tests is idiomatic
+]
 
 [lint.pydocstyle]
 # Use NumPy convention for checking docstrings
