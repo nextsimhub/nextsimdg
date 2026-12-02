@@ -658,30 +658,38 @@ bool GeoreferencedInput::findLocalCoordinates(const size_t k, const double x00, 
     return true;
 }
 
-#if USE_KOKKOS
-template <typename DataView, typename IndexView, typename WeightView>
-static void interpolateSpatiallyOnDevice(const DataView& data, const IndexView& ij00,
-    const IndexView& ij10, const IndexView& ij01, const IndexView& ij11, const WeightView& xi,
-    const WeightView& eta, const DeviceViewMA& result)
+template <typename WeightType>
+KERNEL_IMPL_FUNCTION static FloatType interpolateValue(const FloatType f00, const FloatType f10,
+    const FloatType f01, const FloatType f11, const WeightType xi, const WeightType eta)
 {
-    ModelComponent::overElementsAuto(OVER_ELEMENTS_LAMBDA(const ElementIndex i) {
-        const FloatType f00 = data(ij00[i]);
-        const FloatType f10 = data(ij10[i]);
-        const FloatType f01 = data(ij01[i]);
-        const FloatType f11 = data(ij11[i]);
+    const FloatType etaFloat = static_cast<FloatType>(eta);
+    const FloatType xiFloat = static_cast<FloatType>(xi);
 
-        const auto xii = static_cast<FloatType>(xi(i));
-        const auto etai = static_cast<FloatType>(eta(i));
+    const FloatType N00 = (1 - xiFloat) * (1 - etaFloat);
+    const FloatType N10 = xiFloat * (1 - etaFloat);
+    const FloatType N01 = (1 - xiFloat) * etaFloat;
+    const FloatType N11 = xiFloat * etaFloat;
 
-        const FloatType N00 = (1 - xii) * (1 - etai);
-        const FloatType N10 = xii * (1 - etai);
-        const FloatType N01 = (1 - xii) * etai;
-        const FloatType N11 = xii * etai;
-
-        result(i, 0) = N00 * f00 + N10 * f10 + N01 * f01 + N11 * f11;
-    });
+    return N00 * f00 + N10 * f10 + N01 * f01 + N11 * f11;
 }
+
+template <typename DataView, typename IndexView, typename WeightView, typename Result>
+static void interpolateField(const DataView& data, const IndexView& ij00, const IndexView& ij10,
+    const IndexView& ij01, const IndexView& ij11, const WeightView& xi, const WeightView& eta,
+    Result& result)
+{
+#if USE_KOKKOS
+    ModelComponent::overElementsAuto(OVER_ELEMENTS_LAMBDA(const ElementIndex i) {
+        result(i, 0) = interpolateValue(
+            data(ij00[i]), data(ij10[i]), data(ij01[i]), data(ij11[i]), xi(i), eta(i));
+    });
+#else
+    ModelComponent::overElementsAuto(OVER_ELEMENTS_LAMBDA(const ElementIndex i) {
+        result[i] = interpolateValue(
+            data[ij00[i]], data[ij10[i]], data[ij01[i]], data[ij11[i]], xi[i], eta[i]);
+    });
 #endif
+}
 
 GeoreferencedInput::ForcingDataMap GeoreferencedInput::interpolateSpatially(
     const RawDataMap<FloatType>& rawData) const
@@ -708,26 +716,11 @@ GeoreferencedInput::ForcingDataMap GeoreferencedInput::interpolateSpatially(
         const auto dataDevice = makeKokkosDeviceViewMap<MakeViewOptions::ALWAYS_COPY>("data", data);
         DeviceViewMA maDevice(Kokkos::ViewAllocateWithoutInitializing("interpolated field"),
             ma.getDataRef().rows(), ma.getDataRef().cols());
-        interpolateSpatiallyOnDevice(dataDevice, ij00Device, ij10Device, ij01Device, ij11Device,
-            xiDevice, etaDevice, maDevice);
+        interpolateField(dataDevice, ij00Device, ij10Device, ij01Device, ij11Device, xiDevice,
+            etaDevice, maDevice);
         state.emplace(name, std::move(maDevice));
 #else
-        overElementsAuto(OVER_ELEMENTS_LAMBDA(const ElementIndex i) {
-            const FloatType f00 = data[ij00[i]];
-            const FloatType f10 = data[ij10[i]];
-            const FloatType f01 = data[ij01[i]];
-            const FloatType f11 = data[ij11[i]];
-
-            const auto xii = static_cast<FloatType>(xi[i]);
-            const auto etai = static_cast<FloatType>(eta[i]);
-
-            const FloatType N00 = (1 - xii) * (1 - etai);
-            const FloatType N10 = xii * (1 - etai);
-            const FloatType N01 = (1 - xii) * etai;
-            const FloatType N11 = xii * etai;
-
-            ma[i] = N00 * f00 + N10 * f10 + N01 * f01 + N11 * f11;
-        });
+        interpolateField(data, ij00, ij10, ij01, ij11, xi, eta, ma);
         state.emplace(name, std::move(ma));
 #endif
     }
