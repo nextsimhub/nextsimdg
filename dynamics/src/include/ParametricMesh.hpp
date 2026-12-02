@@ -114,7 +114,6 @@ public:
     void TransformToRadians()
     {
         vertices *= M_PI / 180.0;
-        // elementArea.clear();
 	    precalculate_area();
     }
 
@@ -169,7 +168,6 @@ public:
             vertices(i, 1) = asin(z2);
             vertices(i, 0) = atan2(y2, x2);
         }
-        // elementArea.clear();
 	    precalculate_area();
     }
 
