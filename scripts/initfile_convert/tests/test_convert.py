@@ -58,9 +58,7 @@ def test_xios2paragrid(tmp_path: Path) -> None:
 
     helpers.cdl_to_nc(case_dir / "input.cdl", input_nc)
 
-    result = CliRunner().invoke(
-        main, ["xios2paragrid", str(input_nc), str(output_nc)]
-    )
+    result = CliRunner().invoke(main, ["xios2paragrid", str(input_nc), str(output_nc)])
     assert result.exit_code == 0, f"CLI failed:\n{result.output}"
 
     helpers.nc_to_cdl(output_nc, output_cdl)
