@@ -163,18 +163,32 @@ def _warn_about_dtype_conversion(dest: Field, src: Field) -> None:
         warnings.warn(msg, stacklevel=2)
 
 
-def _copy_attr_without_fillvalue(dest: netCDF4.Variable, src: netCDF4.Variable) -> None:
-    """Copy attributes from one Field to another.
+def _copy_attr_without_fillvalue(
+    dest: netCDF4.Variable,
+    src: netCDF4.Variable,
+    blacklist: set[str],
+) -> None:
+    """Copy attributes from one variable to another.
 
     Ignores 'missing_value' and '_FillValue' attributes since they need to be
     set on creation of the variable.
+
+    Parameters
+    ----------
+    dest : netCDF4.Variable
+        The destination variable to copy the attributes to.
+    src : netCDF4.Variable
+        The source variable to copy the attributes from.
+    blacklist : set[str]
+        Names of additional attributes to skip.
     """
+    skipped_attrs = blacklist | {"missing_value", "_FillValue"}
     for attr_name in src.ncattrs():
-        if attr_name not in ["missing_value", "_FillValue"]:
+        if attr_name not in skipped_attrs:
             setattr(dest, attr_name, getattr(src, attr_name))
 
 
-def _homogeneous_field_copy(dest: Field, src: Field) -> None:
+def _homogeneous_field_copy(dest: Field, src: Field, blacklist: set[str]) -> None:
     """Copy a field without changing its type.
 
     Parameters
@@ -183,6 +197,8 @@ def _homogeneous_field_copy(dest: Field, src: Field) -> None:
         The destination field to copy to.
     src : Field
         The source field to copy from.
+    blacklist : set[str]
+        Names of additional attributes to skip when copying.
     """
     if dest.nc4_var.shape != src.nc4_var.shape:
         msg = (
@@ -198,13 +214,15 @@ def _homogeneous_field_copy(dest: Field, src: Field) -> None:
         raise ValueError(msg)
 
     _warn_about_dtype_conversion(dest, src)
-    _copy_attr_without_fillvalue(dest.nc4_var, src.nc4_var)
+    _copy_attr_without_fillvalue(dest.nc4_var, src.nc4_var, blacklist)
 
     # Copy data
     dest.nc4_var[:] = src.nc4_var[:]
 
 
-def _field_copy_dgfield_from_hfield(dest: DGField | DGStress, src: HField) -> None:
+def _field_copy_dgfield_from_hfield(
+    dest: DGField | DGStress, src: HField, blacklist: set[str]
+) -> None:
     """Copy an HField to a DGField or DGStress.
 
     The XIOS expects the some fields to be given as DGFields on input even
@@ -219,6 +237,8 @@ def _field_copy_dgfield_from_hfield(dest: DGField | DGStress, src: HField) -> No
         The destination DG field to copy to.
     src : HField
         The source HField to copy from.
+    blacklist : set[str]
+        Names of additional attributes to skip when copying.
     """
     if dest.nc4_var.shape[:2] != src.nc4_var.shape:
         msg = (
@@ -234,14 +254,16 @@ def _field_copy_dgfield_from_hfield(dest: DGField | DGStress, src: HField) -> No
         raise ValueError(msg)
 
     _warn_about_dtype_conversion(dest, src)
-    _copy_attr_without_fillvalue(dest.nc4_var, src.nc4_var)
+    _copy_attr_without_fillvalue(dest.nc4_var, src.nc4_var, blacklist)
 
     # Copy data with 0 padding
     dest.nc4_var[:, :, 0] = src.nc4_var[:]
     dest.nc4_var[:, :, 1:] = 0.0  # Fill remaining components with zeros
 
 
-def _field_copy_hfield_from_dgfield(dest: HField, src: DGField | DGStress) -> None:
+def _field_copy_hfield_from_dgfield(
+    dest: HField, src: DGField | DGStress, blacklist: set[str]
+) -> None:
     """Copy a DGField or DGStress to an HField.
 
     Takes only the element-constant (first) component; higher components
@@ -253,6 +275,8 @@ def _field_copy_hfield_from_dgfield(dest: HField, src: DGField | DGStress) -> No
         The destination HField to copy to.
     src : DGField | DGStress
         The source DG field to copy from.
+    blacklist : set[str]
+        Names of additional attributes to skip when copying.
     """
     if dest.nc4_var.shape != src.nc4_var.shape[:2]:
         msg = (
@@ -268,13 +292,13 @@ def _field_copy_hfield_from_dgfield(dest: HField, src: DGField | DGStress) -> No
         raise ValueError(msg)
 
     _warn_about_dtype_conversion(dest, src)
-    _copy_attr_without_fillvalue(dest.nc4_var, src.nc4_var)
+    _copy_attr_without_fillvalue(dest.nc4_var, src.nc4_var, blacklist)
 
     # Copy the element-constant component
     dest.nc4_var[:] = src.nc4_var[:, :, 0]
 
 
-def _heterogeneous_field_copy(dest: Field, src: Field) -> None:
+def _heterogeneous_field_copy(dest: Field, src: Field, blacklist: set[str]) -> None:
     """Copy a field to another field of a different type.
 
     Parameters
@@ -283,22 +307,39 @@ def _heterogeneous_field_copy(dest: Field, src: Field) -> None:
         The destination field to copy to.
     src : Field
         The source field to copy from.
+    blacklist : set[str]
+        Names of additional attributes to skip when copying.
     """
     match (dest, src):
         case (DGField() | DGStress(), HField()):
-            _field_copy_dgfield_from_hfield(dest, src)
+            _field_copy_dgfield_from_hfield(dest, src, blacklist)
         case (HField(), DGField() | DGStress()):
-            _field_copy_hfield_from_dgfield(dest, src)
+            _field_copy_hfield_from_dgfield(dest, src, blacklist)
         case _:
             msg = f"Copying from {type(src).__name__} to {type(dest).__name__} is not supported."
             raise NotImplementedError(msg)
 
 
-def copy_field(dest: Field, src: Field) -> None:
+def copy_field(dest: Field, src: Field, *, blacklist: set[str] | None = None) -> None:
+    """Copy one field to another.
+
+    Parameters
+    ----------
+    dest : Field
+        The destination field to copy to.
+    src : Field
+        The source field to copy from.
+    blacklist : set[str] | None, optional
+        Names of additional attributes to skip when copying, on top of the
+        always-ignored 'missing_value' and '_FillValue' attributes.
+        If None, only the fill-value attributes are skipped.
+    """
+    if blacklist is None:
+        blacklist = set()
     if type(dest) is type(src):
-        _homogeneous_field_copy(dest, src)
+        _homogeneous_field_copy(dest, src, blacklist)
     else:
-        _heterogeneous_field_copy(dest, src)
+        _heterogeneous_field_copy(dest, src, blacklist)
 
 
 @dataclass(frozen=True)
@@ -465,7 +506,10 @@ class InitBuilder(ABC):
 
         new_field = self._define_new_variable(new_field_name, new_field_type)
 
-        copy_field(new_field, old_field)
+        # Do not copy XIOS specific attributes
+        skip_attrs = {"online_operation", "coordinates"}
+
+        copy_field(new_field, old_field, blacklist=skip_attrs)
 
     def __del__(self) -> None:
         """Close the open resources."""
