@@ -1,0 +1,128 @@
+netcdf output {
+dimensions:
+	x_dim = 2 ;
+	y_dim = 3 ;
+	y_vertex = 4 ;
+	x_vertex = 3 ;
+	y_cg = 4 ;
+	x_cg = 3 ;
+	dg_comp = 6 ;
+	dgstress_comp = 8 ;
+	ncoords = 2 ;
+variables:
+	double x_dim(x_dim) ;
+	double y_dim(y_dim) ;
+	double x_vertex(x_vertex) ;
+	double y_vertex(y_vertex) ;
+	double x_cg(x_cg) ;
+	double y_cg(y_cg) ;
+	double coords(y_vertex, x_vertex, ncoords) ;
+	double longitude(y_dim, x_dim) ;
+	double latitude(y_dim, x_dim) ;
+	double grid_azimuth(y_dim, x_dim) ;
+	double mask(y_dim, x_dim) ;
+	double cice(y_dim, x_dim, dg_comp) ;
+	double hice(y_dim, x_dim, dg_comp) ;
+	double hsnow(y_dim, x_dim, dg_comp) ;
+	double damage(y_dim, x_dim) ;
+	double u(y_dim, x_dim) ;
+	double v(y_dim, x_dim) ;
+	double sst(y_dim, x_dim) ;
+	double sss(y_dim, x_dim) ;
+data:
+
+ x_dim = _, _ ;
+
+ y_dim = _, _, _ ;
+
+ x_vertex = _, _, _ ;
+
+ y_vertex = _, _, _, _ ;
+
+ x_cg = _, _, _ ;
+
+ y_cg = _, _, _, _ ;
+
+ coords =
+  0, 10,
+  1, 11,
+  2, 12,
+  3, 13,
+  4, 14,
+  5, 15,
+  6, 16,
+  7, 17,
+  8, 18,
+  9, 19,
+  10, 20,
+  11, 21 ;
+
+ longitude =
+  100, 200,
+  300, 400,
+  500, 600 ;
+
+ latitude =
+  1000, 1100,
+  1200, 1300,
+  1400, 1500 ;
+
+ grid_azimuth =
+  0.1, 0.2,
+  0.3, 0.4,
+  0.5, 0.6 ;
+
+ mask =
+  1, 1,
+  1, 0,
+  0, 1 ;
+
+ cice =
+  0.9, 0, 0, 0, 0, 0,
+  0.8, 0, 0, 0, 0, 0,
+  0.7, 0, 0, 0, 0, 0,
+  0.6, 0, 0, 0, 0, 0,
+  0.5, 0, 0, 0, 0, 0,
+  0.4, 0, 0, 0, 0, 0 ;
+
+ hice =
+  2.1, 0, 0, 0, 0, 0,
+  2.2, 0, 0, 0, 0, 0,
+  2.3, 0, 0, 0, 0, 0,
+  2.4, 0, 0, 0, 0, 0,
+  2.5, 0, 0, 0, 0, 0,
+  2.6, 0, 0, 0, 0, 0 ;
+
+ hsnow =
+  0.31, 0, 0, 0, 0, 0,
+  0.32, 0, 0, 0, 0, 0,
+  0.33, 0, 0, 0, 0, 0,
+  0.34, 0, 0, 0, 0, 0,
+  0.35, 0, 0, 0, 0, 0,
+  0.36, 0, 0, 0, 0, 0 ;
+
+ damage =
+  0.11, 0.12,
+  0.13, 0.14,
+  0.15, 0.16 ;
+
+ u =
+  1.1, 1.2,
+  1.3, 1.4,
+  1.5, 1.6 ;
+
+ v =
+  -1.1, -1.2,
+  -1.3, -1.4,
+  -1.5, -1.6 ;
+
+ sst =
+  271.1, 271.2,
+  271.3, 271.4,
+  271.5, 271.6 ;
+
+ sss =
+  34.1, 34.2,
+  34.3, 34.4,
+  34.5, 34.6 ;
+}

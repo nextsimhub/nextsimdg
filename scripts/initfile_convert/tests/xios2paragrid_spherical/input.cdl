@@ -1,0 +1,39 @@
+netcdf input {
+dimensions:
+	x_dim = 2 ;
+	y_dim = 3 ;
+	y_vertex = 4 ;
+	x_vertex = 3 ;
+	y_cg = 4 ;
+	x_cg = 3 ;
+	dg_comp = 6 ;
+	dgstress_comp = 8 ;
+	ncoords = 2 ;
+variables:
+	float x_dim(x_dim) ;
+		x_dim:axis = "X" ;
+		x_dim:standard_name = "longitude" ;
+	float y_dim(y_dim) ;
+		y_dim:axis = "Y" ;
+		y_dim:standard_name = "latitude" ;
+	float x_vertex(x_vertex) ;
+	float y_vertex(y_vertex) ;
+	float x_cg(x_cg) ;
+	float y_cg(y_cg) ;
+	double longitude(y_dim, x_dim) ;
+		longitude:online_operation = "once" ;
+	double latitude(y_dim, x_dim) ;
+		latitude:online_operation = "once" ;
+
+data:
+
+	longitude =
+	  100, 200,
+	  300, 400,
+	  500, 600 ;
+
+	latitude =
+	  1000, 1100,
+	  1200, 1300,
+	  1400, 1500 ;
+}

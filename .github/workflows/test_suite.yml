@@ -232,6 +232,33 @@ jobs:
         (cd core/test && wget "ftp://ftp.nersc.no/nextsim/netCDF/partition_metadata_1.nc")
         ctest -V
 
+  # Python utility tests (initfile_convert) on a normal runner
+  test-python-utilities:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    # Install netCDF utilities required by the tests (ncgen/ncdump)
+    - name: Install netCDF tools
+      run: |
+        sudo apt update
+        sudo apt install -y netcdf-bin
+
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: "3.11"
+
+    - name: Run initfile_convert tests
+      run: |
+        cd scripts/initfile_convert
+        pip install -e .
+        pip install pytest
+        python -m pytest
+
   # Serial tests on latest Mac OS
   test-mac-serial:
     runs-on: macos-latest
