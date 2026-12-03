@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.12)
+cmake_minimum_required(VERSION 3.16)
 
 # set globally because we have a number of independent targets
 set(CMAKE_CXX_STANDARD 17)
@@ -63,22 +63,18 @@ if(NOT TARGET Eigen3::Eigen)
 endif()
 target_link_libraries(nextsimlib PUBLIC Eigen3::Eigen)
 
-if(DEFINED PYTHON_EXECUTABLE)
-    set(Python_EXECUTABLE
-        PYTHON_EXECUTABLE
-        CACHE STRING "")
-else()
-    set(Python_FIND_VIRTUALENV FIRST)
-    find_package(Python COMPONENTS Interpreter)
-endif()
+set(Python_FIND_VIRTUALENV FIRST)
+find_package(Python COMPONENTS Interpreter REQUIRED)
 
 # The location of the module_builder.py scripts
 set(ScriptDirectory "${PROJECT_SOURCE_DIR}/scripts")
 set(ModuleBuilderScript "${ScriptDirectory}/module_builder.py")
 set(ModuleHeaderScript "${ScriptDirectory}/module_header.py")
 
-# Dynamics type. Defaults to DG1. Available options are: DG1 Discontinuous Galerkin, degree 1 (3
-# components) DG2 Discontinuous Galerkin, degree 2 (6 components)
+# Dynamics type. Defaults to DG1. Available options are:
+#
+# * "DG1" Discontinuous Galerkin, degree 1 (3 components)
+# * "DG2" Discontinuous Galerkin, degree 2 (6 components)
 set(isDG FALSE)
 
 message("Dynamics is set to ${DynamicsType}")
@@ -146,9 +142,9 @@ message("FP type is set to ${FloatType}")
 # boost
 find_package(
     Boost
-    COMPONENTS program_options log
+    COMPONENTS program_options log_setup log
     REQUIRED)
-target_link_libraries(nextsimlib PUBLIC Boost::program_options Boost::log)
+target_link_libraries(nextsimlib PUBLIC Boost::program_options Boost::log_setup Boost::log)
 # Regarding Boost.Log, if our application consists of more than one modules that use it, we must
 # link to the shared version. If we have a single executable or a single module that works, we may
 # use the static version. By default, it is assumed that the library is built in static mode. Use
@@ -179,7 +175,7 @@ if(ENABLE_XIOS)
     )
     if ("${CMAKE_CXX_COMPILER_ID}" STREQUAL "GNU")
         set(FORTRAN_RUNTIME_LIB "-lgfortran -lmpi_mpifh")
-    elseif ("${CMAKE_CXX_COMPILER_ID}" STREQUAL "Intel")
+    elseif("${CMAKE_CXX_COMPILER_ID}" STREQUAL "Intel")
         set(FORTRAN_RUNTIME_LIB "-lifcore")
     endif()
     target_link_libraries(nextsimlib PUBLIC "${FORTRAN_RUNTIME_LIB}")
@@ -205,12 +201,18 @@ if(WITH_KOKKOS)
         set(CMAKE_POSITION_INDEPENDENT_CODE True)
     endif()
 
-    find_package(Kokkos 4.3 QUIET CONFIG)
+    find_package(Kokkos 4 QUIET CONFIG)
     if(Kokkos_FOUND)
         message(STATUS "Found Kokkos: ${Kokkos_DIR} (version \"${Kokkos_VERSION}\")")
     else()
-        message("No kokkos installation found. Looking for local version in \"lib/\".")
-        add_subdirectory("lib/kokkos")
+        message(STATUS "No Kokkos installation found. Fetching Kokkos 4.7.4.")
+        include(FetchContent)
+        FetchContent_Declare(
+            kokkos
+            URL https://github.com/kokkos/kokkos/archive/refs/tags/4.7.04.tar.gz
+            DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+        )
+        FetchContent_MakeAvailable(kokkos)
     endif()
 
     target_link_libraries(nextsimlib PUBLIC Kokkos::kokkos)
@@ -227,17 +229,20 @@ if(WITH_KOKKOS)
         if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
             message("Clang is currently not supported with CUDA.")
         else()
-            # Disable warning caused by Eigen: "calling a __host__ function from a __host__
-            # __device__ function is not allowed" It is not sufficient to disable this for just CUDA
-            # code, i.e. with the generator expression: $<$<COMPILE_LANGUAGE:CUDA>:-Xcudafe
-            # --diag_suppress=20014> "#68-D: integer conversion resulted in a change of sign" This
-            # warning is also caused by CPU code (e.g. Slice.hpp) and should be fixed at some point.
-            # "#611-D: overloaded virtual function "[...]" is only partially overridden in class
-            # "[...]" Caused by child classes of ModelComponent.
+            # Disable warnings that we can not reasonably fix. It is not sufficient to disable this
+            # for just CUDA code, i.e. with the generator expression:
+            # $<$<COMPILE_LANGUAGE:CUDA>:-Xcudafe--diag_suppress=20014>
+            # * "#20014-D, #20015-D: calling a constexpr __host__ function from a __host__
+            #   __device__ function is not allowed."
+            #  Caused by Eigen code that we do not use.
+            # * "#68-D: integer conversion resulted in a change of sign"
+            #  Caused by CPU code (e.g. Slice.hpp) and should be fixed at some point.
+            # * "#611-D: overloaded virtual function "[...]" is only partially overridden in class"
+            #  Caused by child classes of ModelComponent.
             target_compile_options(
                 nextsimlib
                 PUBLIC "SHELL:-Xcudafe --diag_suppress=20014" "SHELL:-Xcudafe --diag_suppress=68"
-                       "SHELL:-Xcudafe --diag_suppress=611")
+                       "SHELL:-Xcudafe --diag_suppress=611" "SHELL:-Xcudafe --diag_suppress=20015")
         endif()
     endif()
     # stdandard is not set correctly for amdclang based on just the target property does not matter
@@ -265,7 +270,7 @@ foreach(compo ${CodeComponents})
 endforeach()
 
 target_sources(nextsimlib PRIVATE ${NextsimSources})
-target_include_directories(nextsimlib PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${NextsimIncludeDirs}")
+target_include_directories(nextsimlib PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}" "${NextsimIncludeDirs}")
 
 # main executable
 add_executable(nextsim "./core/src/main.cpp")

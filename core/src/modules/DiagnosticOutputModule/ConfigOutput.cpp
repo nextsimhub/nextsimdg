@@ -4,6 +4,7 @@
 
 #include "include/ConfigOutput.hpp"
 #include "include/FileCallbackCloser.hpp"
+#include "include/IDynamics.hpp"
 #include "include/Logged.hpp"
 #include "include/ModelArrayAccessor.hpp"
 #include "include/StructureFactory.hpp"
@@ -25,7 +26,7 @@ static const std::string snapshotKey = pfx + ".snapshots";
 static const std::string startKey = pfx + ".start";
 static const std::string fieldNamesKey = pfx + ".field_names";
 static const std::string fileNameKey = pfx + ".filename";
-static const std::string filePeriodKey = pfx + ".file_period";
+static const std::string orientationKey = pfx + ".vector_orientation";
 
 // Access the model.start key. There's no clean way of getting this from Model, I think.
 static const std::string modelStartKey = "model.start";
@@ -36,7 +37,7 @@ static const std::map<int, std::string> keyMap = {
     { ConfigOutput::SNAPSHOT_KEY, snapshotKey },
     { ConfigOutput::FIELDNAMES_KEY, fieldNamesKey },
     { ConfigOutput::FILENAME_KEY, fileNameKey },
-    { ConfigOutput::FILEPERIOD_KEY, filePeriodKey },
+    { ConfigOutput::ORIENTATION_KEY, orientationKey },
 };
 
 ConfigOutput::ConfigOutput()
@@ -49,7 +50,7 @@ ConfigOutput::ConfigOutput()
     , lastOutput(defaultLastOutput)
     , fieldsForOutput()
     , currentFileName()
-    , snapshots(true)
+    , snapshots(false)
     , resetState(true)
 {
 }
@@ -69,8 +70,8 @@ ConfigurationHelp::HelpMap& ConfigOutput::getHelpText(HelpMap& map, bool getAll)
         { fileNameKey, ConfigType::STRING, {}, "", "",
             "Filename pattern for the output diagnostic files. Date and time elements can be "
             "included as in std::put_time()." },
-        { filePeriodKey, ConfigType::STRING, {}, "", "",
-            "The period with which diagnostic files are created." },
+        { orientationKey, ConfigType::STRING, { "grid", "east_north", "native" }, "grid", "",
+            "The orientation of the vectors in the output." },
     };
     return map;
 }
@@ -113,15 +114,17 @@ void ConfigOutput::configure()
         for (std::string line; std::getline(fieldStream, line, ',');) {
             fieldsForOutput.insert(line);
         }
-        // Sort through the list of fields and create lists of Shared- or ProtectedArrays that
-        // correspond to the fields.
-        for (const std::string& fieldName : fieldsForOutput) {
-            if (externalNames.count(fieldName)) {
-                internalFieldsForOutput.insert(externalNames.at(fieldName));
-            } else {
+        // Check the inputs
+        for (const std::string& fieldName : fieldsForOutput)
+            if (externalNames.count(fieldName) == 0)
                 Logged::warning(
                     "ConfigOutput: No field with the name \"" + fieldName + "\" was found.");
-            }
+    }
+
+    // Fill the reverse lookup table between external and internal names
+    for (const auto& [external, internal] : externalNames) {
+        if (!reverseExternalNames.count(internal)) {
+            reverseExternalNames[internal] = external;
         }
     }
 
@@ -130,78 +133,87 @@ void ConfigOutput::configure()
     std::smatch match;
     std::regex_search(rawFileName, match, ncSuffix);
     m_filePrefix = match.empty() ? rawFileName : match.prefix();
-
-    // The default string is the number of seconds in 10000 years of 365 days
-    std::string newFilePeriodStr
-        = Configured::getConfiguration(keyMap.at(FILEPERIOD_KEY), std::string("315360000000"));
-    fileChangePeriod = Duration(newFilePeriodStr);
-    lastFileChange = lastOutput;
 }
 
-void ConfigOutput::setModelStart(const TimePoint& modelStart)
+void ConfigOutput::setData(const TimePoint& modelStart)
 {
     // Set the lastOutput time to the model start if the default value has not yet been replaced.
     if (lastOutput == TimePoint(defaultLastOutput)) {
         lastOutput = modelStart;
     }
+
+    // Prep vector rotator
+    const auto& meta = ModelMetadata::getInstance();
+    ModelState state;
+    meta.affixCoordinates(state);
+
+    // Check if we're on a spherical grid. If not, then the orientation must be "native".
+    std::string orientationStr;
+    if (IDynamics::checkSpherical(state.data)) {
+        orientationStr
+            = Configured::getConfiguration(keyMap.at(ORIENTATION_KEY), std::string("grid"));
+    } else {
+        orientationStr = "native";
+    }
+
+    if (orientationStr == "native") {
+        rotator = std::make_unique<VectorRotator>(state.data.at(coordsName).dimensions());
+    } else if (orientationStr == "grid") {
+        rotator = std::make_unique<VectorRotator>(state, VectorRotator::Orientation::GRID);
+    } else if (orientationStr == "east_north") {
+        rotator = std::make_unique<VectorRotator>(state, VectorRotator::Orientation::EAST_NORTH);
+    } else {
+        throw std::invalid_argument("ConfigOutput::configure: Invalid vector orientation: "
+            + orientationStr + ". Valid options are 'grid', 'east_north', or 'native'.\n");
+    }
 }
 
 void ConfigOutput::outputState(const ModelState& diagState)
 {
-    auto& meta = ModelMetadata::getInstance();
-    const TimePoint& time = meta.time();
-    if (currentFileName == "" || (lastFileChange + fileChangePeriod <= time)) {
-        std::string newFileName = time.format(m_filePrefix) + ".nc";
-        if (newFileName != currentFileName) {
-            // TODO: Close the file currentFileName
-            FileCallbackCloser::close(currentFileName);
-            currentFileName = newFileName;
-        }
-        lastFileChange = time;
-    }
+    const auto& meta = ModelMetadata::getInstance();
 
     FloatType averagingFactor = meta.stepLength().seconds() / outputPeriod.seconds();
-    ModelState state = { {}, diagState.config };
-    auto storeData = ModelArrayAccessorBase<RO>::getAll(ModelComponent::getStore());
-    if (outputAllTheFields) {
-        // If the internal to external name lookup table is still empty, fill it
-        if (reverseExternalNames.empty()) {
-            for (auto entry : externalNames) {
-                // Add the reverse lookup between external and internal names, if one has not been
-                // added
-                if (!reverseExternalNames.count(entry.second)) {
-                    reverseExternalNames[entry.second] = entry.first;
-                }
-            }
-        }
+    if (snapshots || everyTS) {
+        averagingFactor = 1.0;
+        state = { {}, diagState.config };
+    }
+    const auto storeData = ModelArrayAccessorBase<>::getAll(getStore());
 
-        // Output every entry in storeData, as either its external name if
-        // defined, or as its internal name.
-        for (auto entry : storeData) {
-            const ModelArray& modelArray = entry.second.getHostRO();
-            if (modelArray.trueSize()) {
-                if (reverseExternalNames.count(entry.first)) {
-                    state.data[reverseExternalNames.at(entry.first)] = modelArray;
-                } else {
-                    state.data[entry.first] = modelArray;
-                }
-            }
+    auto addToState = [averagingFactor](const std::string& name, ModelState& state,
+                          const ModelArray& modelArray) -> void {
+        if (state.data.count(name) == 0) {
+            state.data[name] = ModelArray(modelArray.getType());
+            state.data.at(name).reinitialize();
         }
-    } else {
-        // Filter the passed state by the field names for output
-        for (auto& entry : diagState.data) {
-            if (fieldsForOutput.count(entry.first) > 0) {
-                state.data[entry.first] = entry.second;
-            }
-        }
+        state.data.at(name) += modelArray * averagingFactor;
+    };
 
-        // Get data from the data store for any named fields that have an external name that
-        // matches.
-        for (const auto& fieldExtName : fieldsForOutput) {
-            if (externalNames.count(fieldExtName)
-                && storeData.count(externalNames.at(fieldExtName))) {
-                state.data[fieldExtName] = storeData.at(externalNames.at(fieldExtName)).getHostRO();
+    // Output every entry in storeData, as either its external name if
+    // defined, or as its internal name.
+    for (const auto& [internalName, arrayRef] : storeData) {
+        if (const ModelArray& modelArray = arrayRef.getHostRO(); modelArray.trueSize()) {
+            if (reverseExternalNames.count(internalName)) {
+                if (const auto& externalName = reverseExternalNames.at(internalName);
+                    outputAllTheFields || fieldsForOutput.count(externalName))
+                    addToState(externalName, state, modelArray);
+            } else {
+                if (outputAllTheFields)
+                    addToState(internalName, state, modelArray);
             }
+        }
+    }
+
+    // Filter the passed state by the field names for output
+    for (const auto& [key, arrayRef] : diagState.data) {
+        // Avoid double counting
+        bool inStoreData;
+        if (externalNames.count(key)) {
+            inStoreData = storeData.count(externalNames.at(key)) > 0;
+        } else {
+            inStoreData = storeData.count(key) > 0;
+        }
+        if (!inStoreData && fieldsForOutput.count(key) > 0) {
+            addToState(key, state, arrayRef);
         }
     }
 
@@ -211,14 +223,46 @@ void ConfigOutput::outputState(const ModelState& diagState)
      *    • whenever the current time is an integer number of time periods from the
      *      last output time.
      */
-    Duration timeSinceOutput = meta.time() - lastOutput;
-    if (timeSinceOutput.seconds() > 0
+    if (const Duration timeSinceOutput = meta.time() - lastOutput; timeSinceOutput.seconds() > 0
         && (everyTS || std::fmod(timeSinceOutput.seconds(), outputPeriod.seconds()) == 0.0_ft)) {
+
+        // Open a new file if needed
+        if (const std::string newFileName = meta.time().format(m_filePrefix) + ".nc";
+            newFileName != currentFileName || currentFileName.empty()) {
+            // TODO: Close the file currentFileName
+            FileCallbackCloser::close(currentFileName);
+            currentFileName = newFileName;
+        }
+
         Logged::info("ConfigOutput: Outputting " + std::to_string(state.data.size()) + " fields to "
             + currentFileName + " at " + meta.time().format() + "\n");
-        meta.affixCoordinates(state);
-        StructureFactory::fileFromState(state, currentFileName, false);
+
+        // Mask and toss out the higher order DG components
+        ModelState outputState = { .data = {}, .config = state.config };
+        for (const auto& [key, arrayRef] : state.data) {
+            auto modelArray = ModelArray(ModelArray::Type::H);
+            if (arrayRef.getType() == ModelArray::Type::DG)
+                modelArray.setData(arrayRef.component(0));
+            else
+                modelArray = arrayRef;
+
+            outputState.data[key] = mask(modelArray);
+        }
+
+        for (const auto& [u, v] : vectors) {
+            if (outputState.data.count(u) && outputState.data.count(v)) {
+                rotator->fromDisplacedPole(outputState.data.at(u), outputState.data.at(v));
+                outputState.data.at(u) = mask(outputState.data.at(u));
+                outputState.data.at(v) = mask(outputState.data.at(v));
+            }
+        }
+
+        meta.affixCoordinates(outputState);
+        StructureFactory::fileFromState(outputState, currentFileName, false);
         lastOutput = meta.time();
+
+        // Reset output state
+        state = { .data = {}, .config = diagState.config };
     }
 }
 

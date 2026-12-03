@@ -278,8 +278,8 @@ template <int DGadvection> void CGDynamicsKernel<DGadvection>::prepareIteration(
 
 #ifdef USE_MPI
     // Halo object only depends on shape of the array, so we can share it for all CGVectors of the
-    // same shape
-    Halo halo(cgH);
+    // same shape. cgH and cgA are scalar fields.
+    Halo halo(cgH, Halo::Orientation::Scalar);
     halo.exchangeHalos(cgH);
     halo.exchangeHalos(cgA);
 #endif
@@ -333,7 +333,7 @@ template <int DGadvection> void CGDynamicsKernel<DGadvection>::projectVelocityTo
         int cgi = CGdegree * cgshift * row; //!< Lower left index of cg vector
 
         for (size_t col = 0; col < smesh->nx;
-             ++col, ++dgi, cgi += CGdegree) { // loop over all elements
+            ++col, ++dgi, cgi += CGdegree) { // loop over all elements
 
             if (smesh->landmask[dgi] == 0) // only on ice
                 continue;

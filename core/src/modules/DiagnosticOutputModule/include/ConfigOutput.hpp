@@ -11,6 +11,8 @@
 #include "include/Configured.hpp"
 #include "include/ModelComponent.hpp"
 #include "include/Time.hpp"
+#include "include/VectorRotator.hpp"
+#include "include/gridNames.hpp"
 
 #include <set>
 
@@ -31,17 +33,17 @@ public:
         SNAPSHOT_KEY,
         FIELDNAMES_KEY,
         FILENAME_KEY,
-        FILEPERIOD_KEY,
+        ORIENTATION_KEY,
     };
 
     // IDiagnosticOutput overrides
     void setFilenamePrefix(const std::string& filePrefix) override { m_filePrefix = filePrefix; }
-    void setModelStart(const TimePoint& modelStart) override;
-    void outputState(const ModelState& state) override;
+    void setData(const TimePoint& modelStart) override;
+    void outputState(const ModelState& diagState) override;
 
     // ModelComponent overrides
     inline std::string getName() const override { return "ConfigOutput"; };
-    inline void setData(const ModelState::DataMap&) override {};
+    inline void setData(const ModelState::DataMap&) override { };
 
     // Configured overrides
     static HelpMap& getHelpRecursive(HelpMap& map, bool getAll);
@@ -57,10 +59,6 @@ private:
     TimePoint lastOutput;
     std::set<std::string> fieldsForOutput;
     std::string currentFileName;
-    std::set<std::string> internalFieldsForOutput;
-
-    TimePoint lastFileChange;
-    Duration fileChangePeriod;
 
     static const std::string all;
     static const std::string defaultLastOutput;
@@ -69,6 +67,12 @@ private:
 
     bool snapshots;
     bool resetState;
+
+    std::vector<std::pair<std::string, std::string>> vectors
+        = { { uName, vName }, { uWindName, vWindName }, { uOceanName, vOceanName } };
+    std::unique_ptr<VectorRotator> rotator;
+
+    ModelState state = {};
 };
 
 } /* namespace Nextsim */

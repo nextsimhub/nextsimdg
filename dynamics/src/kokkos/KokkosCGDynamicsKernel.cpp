@@ -64,9 +64,9 @@ void KokkosCGDynamicsKernel<DGadvection>::initialise(
     std::tie(e12Host, e12Device) = makeKokkosDualView("e12", this->e12);
     std::tie(e22Host, e22Device) = makeKokkosDualView("e22", this->e22);
 
-    tempDataAdvect.resize_by_mesh(*this->smesh);
-    std::tie(tempDataHost, tempDataDevice) = makeKokkosDualView("tempData", (this->tempData));
     tempData.resize_by_mesh(*this->smesh);
+    std::tie(tempDataHost, tempDataDevice) = makeKokkosDualView("tempData", (this->tempData));
+    tempDataAdvect.resize_by_mesh(*this->smesh);
     std::tie(tempDataAdvectHost, tempDataAdvectDevice)
         = makeKokkosDualView("tempDataAdvect", (this->tempDataAdvect));
     ModelArray tempDataMA;
@@ -145,40 +145,49 @@ void KokkosCGDynamicsKernel<DGadvection>::initialise(
 template <int DGadvection>
 ModelArray KokkosCGDynamicsKernel<DGadvection>::getDG0Data(const std::string& name) const
 {
+    // Do not return directly from the dG2MA call, because then the compiler can not see that we are
+    // returning a local object, preventing return-value optimization.
     if (name == shearName) {
         computeShearDevice(tempDataAdvectDevice, e11Device, e12Device, e22Device, PSIStressDevice,
             meshData->landMaskDevice, iMJwPSIAdvectDevice);
         HField data(ModelArray::Type::H);
-        return dG2MA(data, tempDataAdvectDevice);
+        dG2MA(data, tempDataAdvectDevice);
+        return data;
     } else if (name == divergenceName) {
         computeTensorInvariantIDevice(tempDataDevice, e11Device, e12Device, e22Device);
-        Kokkos::deep_copy(this->tempDataHost, this->tempDataDevice);
         HField data(ModelArray::Type::H);
-        return dG2MA(data, tempDataAdvectDevice);
+        dG2MA(data, tempDataDevice);
+        return data;
     } else if (name == sigmaIName) {
         computeTensorInvariantIDevice(tempDataDevice, s11Device, s12Device, s22Device);
         HField data(ModelArray::Type::H);
-        return dG2MA(data, tempDataAdvectDevice);
+        dG2MA(data, tempDataDevice);
+        return data;
     } else if (name == sigmaIIName) {
         computeTensorInvariantIIDevice(tempDataDevice, s11Device, s12Device, s22Device);
         HField data(ModelArray::Type::H);
-        return dG2MA(data, tempDataAdvectDevice);
+        dG2MA(data, tempDataDevice);
+        return data;
     } else if (name == uName) {
         (*cG2DGAdvectInterpolator)(tempDataAdvectDevice, uDevice);
         HField data(ModelArray::Type::U);
-        return dG2MA(data, tempDataAdvectDevice);
+        dG2MA(data, tempDataAdvectDevice);
+        return data;
     } else if (name == vName) {
         (*cG2DGAdvectInterpolator)(tempDataAdvectDevice, vDevice);
         HField data(ModelArray::Type::V);
-        return dG2MA(data, tempDataAdvectDevice);
+        dG2MA(data, tempDataAdvectDevice);
+        return data;
     } else if (name == uIOStressName) {
         (*cG2DGAdvectInterpolator)(tempDataAdvectDevice, uIceOceanStressDevice);
         HField data(ModelArray::Type::U);
-        return dG2MA(data, tempDataAdvectDevice);
+        dG2MA(data, tempDataAdvectDevice);
+        return data;
     } else if (name == vIOStressName) {
         (*cG2DGAdvectInterpolator)(tempDataAdvectDevice, vIceOceanStressDevice);
         HField data(ModelArray::Type::V);
-        return dG2MA(data, tempDataAdvectDevice);
+        dG2MA(data, tempDataAdvectDevice);
+        return data;
     } else {
         return CGDynamicsKernel<DGadvection>::getDG0Data(name);
     }
@@ -456,12 +465,11 @@ void KokkosCGDynamicsKernel<DGadvection>::prepareIterationDevice(const DeviceVie
      */
     Kokkos::parallel_for(
         "limitCGA", cgADevice.extent(0), KOKKOS_LAMBDA(const DeviceIndex idx) {
-            cgADevice(idx) = Kokkos::fmin(Kokkos::fmax(cgADevice(idx), static_cast<FloatType>(0.0)),
-                static_cast<FloatType>(1.0));
+            cgADevice(idx) = Kokkos::fmin(Kokkos::fmax(cgADevice(idx), 0.0_ft), 1.0_ft);
         });
     Kokkos::parallel_for(
         "limitCGH", cgHDevice.extent(0), KOKKOS_LAMBDA(const DeviceIndex idx) {
-            cgHDevice(idx) = Kokkos::fmax(cgHDevice(idx), static_cast<FloatType>(0.05));
+            cgHDevice(idx) = Kokkos::fmax(cgHDevice(idx), 0.05_ft);
         });
 }
 
@@ -712,18 +720,6 @@ void KokkosCGDynamicsKernel<DGadvection>::computeTensorInvariantIIDevice(
                 + e12.row(i).array().square())
                               .sqrt();
         });
-}
-
-/*************************************************************/
-template <int DGadvection>
-ModelArray& KokkosCGDynamicsKernel<DGadvection>::dG2MA(
-    ModelArray& ma, const ConstDeviceViewAdvect& dg) const
-{
-    kokkosDG2MA<DGadvection>(tempDataMADevice, dg);
-    const auto maView = makeKokkosHostView(ma.getDataRef());
-    Kokkos::deep_copy(maView, tempDataMADevice);
-
-    return ma;
 }
 
 /*************************************************************/

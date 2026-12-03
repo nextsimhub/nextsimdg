@@ -57,16 +57,15 @@ jobs:
     container:
       image: ghcr.io/nextsimhub/nextsimdg-dev-env:latest
     steps:
-    - uses: actions/checkout@v2
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
 
     - name: build and compile without XIOS or MPI
       run: |
         . /opt/spack-environment/activate.sh
-        mkdir -p build && cd build
-        cmake -DCMAKE_BUILD_TYPE=Release ..
-        make -j 4
+        cmake -B build -S . -DCMAKE_BUILD_TYPE=Release
+        cmake --build build -j 4
 
     - name: installs for python tests
       run: |
@@ -93,6 +92,46 @@ jobs:
         ./run_test_advection.sh python3
         ./run_test_error_handling_test.sh python3
 
+  # Serial tests on latest Ubuntu OS with Kokkos
+  test-ubuntu-kokkos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container:
+      image: ghcr.io/nextsimhub/nextsimdg-dev-env:latest
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: build and compile with Kokkos
+      run: |
+        . /opt/spack-environment/activate.sh
+        cmake -B build -S . -DCMAKE_BUILD_TYPE=Release -DWITH_KOKKOS=ON -DKokkos_ENABLE_OPENMP=ON
+        cmake --build build -j 4
+
+    - name: installs for python tests
+      run: |
+        apt -y update
+        apt install -y python3-venv
+        python3 -m venv ~/nextsim
+        . $HOME/nextsim/bin/activate
+        pip install netCDF4 numpy
+
+    - name: run serial tests
+      run: |
+        . /opt/spack-environment/activate.sh
+        . $HOME/nextsim/bin/activate
+        apt update
+        apt install -y wget
+        cd build
+        ctest -V
+        mv ../test .
+        cd test
+        python3 ThermoIntegration_test.py
+        ./run_test_jan2010_integration.sh python3
+        ./run_test_advection.sh python3
+        ./run_test_error_handling_test.sh python3
+
   # MPI tests on latest Ubuntu OS without XIOS support
   test-ubuntu-mpi-noxios:
     runs-on: ubuntu-latest
@@ -100,7 +139,7 @@ jobs:
     container:
       image: ghcr.io/nextsimhub/nextsimdg-dev-env:latest
     steps:
-    - uses: actions/checkout@v2
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
 
@@ -111,8 +150,8 @@ jobs:
         git submodule init
         git submodule update
         cd domain_decomp
-        cmake -G "Unix Makefiles" -Bbuild -S.
-        cmake --build build --config Release
+        cmake -G "Unix Makefiles" -B build -S . -DCMAKE_BUILD_TYPE=Release
+        cmake --build build
 
     - name: build and compile with MPI but not XIOS
       run: |
@@ -123,9 +162,8 @@ jobs:
         . /opt/spack-environment/activate.sh
         # provide path to domain_decomp binary
         export PATH="${PATH}:${PWD}/domain_decomp/build"
-        mkdir -p build && cd build
-        cmake -DENABLE_MPI=ON -DENABLE_XIOS=OFF -DCMAKE_CXX_COMPILER="$(which mpic++)" ..
-        make -j 4
+        cmake -B build -S . -DENABLE_MPI=ON -DENABLE_XIOS=OFF -DCMAKE_CXX_COMPILER="$(which mpic++)" -DCMAKE_BUILD_TYPE=Release
+        cmake --build build -j 4
 
     - name: run MPI tests
       run: |
@@ -147,7 +185,7 @@ jobs:
     container:
       image: ghcr.io/nextsimhub/nextsimdg-dev-env:latest
     steps:
-    - uses: actions/checkout@v2
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
 
@@ -166,8 +204,8 @@ jobs:
         git submodule init
         git submodule update
         cd domain_decomp
-        cmake -G "Unix Makefiles" -Bbuild -S.
-        cmake --build build --config Release
+        cmake -G "Unix Makefiles" -B build -S . -DCMAKE_BUILD_TYPE=Release
+        cmake --build build
 
     - name: build and compile with XIOS and MPI
       run: |
@@ -179,9 +217,8 @@ jobs:
         . $HOME/nextsim/bin/activate
         # provide path to domain_decomp binary
         export PATH="${PATH}:${PWD}/domain_decomp/build"
-        mkdir -p build && cd build
-        cmake -DENABLE_MPI=ON -Dxios_DIR="/xios" -DENABLE_XIOS=ON -DCMAKE_CXX_COMPILER="$(which mpic++)" ..
-        make -j 4
+        cmake -B build -S . -DENABLE_MPI=ON -Dxios_DIR="/xios" -DENABLE_XIOS=ON -DCMAKE_CXX_COMPILER="$(which mpic++)" -DCMAKE_BUILD_TYPE=Release
+        cmake --build build -j 4
 
     - name: run MPI tests
       run: |
@@ -201,7 +238,7 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 15
     steps:
-    - uses: actions/checkout@v2
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
 
@@ -235,10 +272,8 @@ jobs:
       run: |
         export CMAKE_PREFIX_PATH=/opt/homebrew/Cellar/eigen@3/3.4.1/share/eigen3/cmake
         . $HOME/nextsim/bin/activate
-        mkdir -p build
-        cd build
-        cmake -DCMAKE_BUILD_TYPE=Release -DENABLE_MPI=OFF -DENABLE_XIOS=OFF ..
-        make -j 4
+        cmake -B build -S . -DCMAKE_BUILD_TYPE=Release -DENABLE_MPI=OFF -DENABLE_XIOS=OFF
+        cmake --build build -j 4
 
     - name: run serial tests
       run: |

@@ -125,7 +125,7 @@ void ThermoWinton::setData(const ModelState::DataMap& state)
     /* If the internal temperature is not in the restart file, then we simply set it to the freezing
      * point of seawater. It's a safe approximation, and it seems the user doesn't really care! */
     try {
-        tInternal = state.at(tInteriorName);
+        tInternal.assignData(state.at(tInteriorName));
     } catch (const std::out_of_range& e) {
         Logged::info("No " + tInteriorName
             + " field in restart file. Setting it to the melting point of ice.\n");
@@ -133,7 +133,7 @@ void ThermoWinton::setData(const ModelState::DataMap& state)
     }
 
     try {
-        tBottom = state.at(tBottomName);
+        tBottom.assignData(state.at(tBottomName));
     } catch (const std::out_of_range& e) {
         Logged::info("No " + tBottomName
             + " field in restart file. Setting it to the melting point of ice.\n");
@@ -241,17 +241,18 @@ void ThermoWinton::update(const TimestepTime& tst)
         static const double bulkLHFusionSnow = Water::Lf * Ice::rhoSnow;
         static const double bulkLHFusionIce = Water::Lf * Ice::rho;
 
-        // Don't do anything if there is no ice
+        // Take care of too thin (or no) ice
         if (cice[i] <= cMin || hice[i] <= hMin) {
+            deltaHi[i] = -hice[i];
+            botMelt[i] = topMelt[i] = 0.5 * deltaHi[i];
+            snowMelt[i] = -hsnow[i];
 
             snowToIce[i] = 0.;
-            snowMelt[i] = 0.;
             qswBase[i] = 0.;
 
             // Add to open water flux, since cice will be set to zero
             qow[i] += (hice[i] * bulkLHFusionIce + hsnow[i] * bulkLHFusionSnow) / dt;
 
-            deltaHi[i] = 0;
             cice[i] = 0;
             hice[i] = 0;
             hsnow[i] = 0;
@@ -439,6 +440,8 @@ void ThermoWinton::update(const TimestepTime& tst)
 
         hice[i] = hi * cice[i];
         hsnow[i] = hs * cice[i];
+        deltaHi[i] *= cice[i];
+        snowMelt[i] *= cice[i];
     });
 }
 

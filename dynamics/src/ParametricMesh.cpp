@@ -192,6 +192,35 @@ void ParametricMesh::coordinatesFromModelArray(const ModelArray& coords)
 }
 
 /*!
+ * Copy the coordinate arrays from the arguments.
+ *
+ * @param dims dimensions of the input grid
+ * @param coord1 x in metres or longitude in radians
+ * @param coord2 y in metres or latitude in radians
+ */
+void ParametricMesh::coordinatesFromVectors(const std::vector<size_t>& dims,
+    const std::vector<double>& coord1, const std::vector<double>& coord2)
+{
+    // Fill in the array sizes from the ModelArray dimensions
+    nx = dims[0] - 1;
+    ny = dims[1] - 1;
+    nelements = nx * ny;
+    nnodes = (nx + 1) * (ny + 1);
+    vertices.resize(nnodes, 2);
+
+    if (coord1.size() != nnodes && coord2.size() != nnodes) {
+        throw std::runtime_error(
+            "ParametricMesh::coordinatesFromVectors: Incompatible array sizes for coordinates."
+            + std::to_string(coord1.size()) + " and " + std::to_string(coord2.size()) + ".");
+    }
+
+    for (size_t idx = 0; idx < nnodes; ++idx) {
+        vertices(idx, 0) = static_cast<FloatType>(coord1[idx]);
+        vertices(idx, 1) = static_cast<FloatType>(coord2[idx]);
+    }
+}
+
+/*!
  * Copy the landmask from the passed ModelArray.
  *
  * @param mask the ModelArray containing the mask to be used.
@@ -237,7 +266,7 @@ FloatType ParametricMesh::area(const size_t eid) const
         // added
         return (ParametricTools::J<2>((*this), eid).array() * GAUSSWEIGHTS<2>.array()
                    * (ParametricTools::getGaussPointsInElement<2>((*this), eid).row(1).array())
-                         .cos())
+                       .cos())
                    .sum()
             * EarthRadius * EarthRadius;
     } else
