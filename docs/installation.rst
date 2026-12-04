@@ -110,6 +110,12 @@ to activate the environment.
 
    spack env activate nextsim
 
+It might be necessary to update ``LD_LIBRARY_PATH`` as:
+
+.. code::
+    
+    LD_LIBRARY_PATH=$(spack location -e)/.spack-env/view/lib:$LD_LIBRARY_PATH
+
 To unload an environment you can use the handy (and very fun) alias of ``despacktivate``. For more
 information on using ``spack`` environments please see `using environments
 <https://spack.readthedocs.io/en/latest/environments.html#using-environments>`_.
@@ -148,11 +154,34 @@ the submodule before building it. You can do this with the following commands:
         cmake -B build -S . -DCMAKE_BUILD_TYPE=Release
         cmake --build build
 
+If you want to use an MPI library installed in a non-standard location you will need to additionally set:
+
+.. code::
+        
+        -DCMAKE_CXX_COMPILER=<mpicxx> -DCMAKE_C_COMPILER=<mpicc>
+
+It may also be required to point correct Zoltan directory:
+
+.. code::
+        
+        -DZoltan_INCLUDE_DIRS=$(spack location -e)/.spack-env/view/include
+
 The ``domain_decomp`` library is not required to build the nextSIM-DG model but
 it is required for running the tests and for generating domain decompositions
-for application case studies. See the `domain_decomp repo
-<https://github.com/nextsimhub/domain_decomp>`__ for further details on how to
-build and use the library.
+for application case studies. To apply decomp on the test_2.nc file we can use
+the following command:
+
+.. code::
+
+        $ mpirun -n 2 /path/to/decomp -g test_2.nc -x x_dim -y y_dim
+
+This should produce the following output (stdout) as well as two files, ``partition_mask_2.nc`` and ``partition_metadata_2.nc``. In general, the ``decomp`` tool produces two netCDF-4 files (using the classic data model):
+
+  - ``partition_mask_<num_mpi_processes>.nc`` - can be used to check the partitioning
+  - ``partition_metadata_<num_mpi_processes>.nc`` - is used by nextSIM_DG to read in the domain decomposition information, such as domain sizes, neighbours, halos etc.
+
+For further options such as chaging labels ``x_dim``, ``y_dim`` as well as for addition of landmask, see the `domain_decomp repo
+<https://github.com/nextsimhub/domain_decomp>`__ .
 
 Building nextSIM-DG
 -------------------
@@ -227,7 +256,11 @@ To build with GPU support, it is necessary to enable both the feature itself and
 
         cmake -B build -S . -DWITH_KOKKOS=ON -DKokkos_ENABLE_CUDA=ON -DWITH_THREADS=ON -DCMAKE_BUILD_TYPE=Release
  
-While it is currently not possible to use Kokkos and MPI together, OpenMP (``WITH_THREADS``) can be enabled to run modules that have not been ported to the device in parallel on the CPU. The OpenMP backend of Kokkos can be enabled as well, however it will only be used if no device backend is enabled. Same as the device backends, it should be used in concert with the basic OpenMP parallelisation and may have different performance characteristics then ``WITH_THREADS=ON`` alone.
+While it is currently not possible to use Kokkos and MPI together, OpenMP (``WITH_THREADS``) can be enabled to run modules that have not been ported to the device in parallel on the CPU. The OpenMP backend of Kokkos can be enabled as well, however it will only be used if no device backend is enabled. Same as the device backends, it should be used in concert with the basic OpenMP parallelisation and may have different performance characteristics then ``WITH_THREADS=ON`` alone. It might also be required to specify correct path to Python interpreter:
+
+.. code::
+
+        -DPython_EXECUTABLE=$(which python)
 
 Single Precision
 ^^^^^^^^^^^^^^^^
