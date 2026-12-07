@@ -49,7 +49,9 @@ class Polynya(unittest.TestCase):
         cls.__make_cfg_file()
 
         # Run the model
-        subprocess.run(cls.executable + " --config-file " + cls.config_file, shell=True, check=True)
+        subprocess.run(
+            cls.executable + " --config-file " + cls.config_file, shell=True, check=True
+        )
 
         # Load the basic variables
         with netCDF4.Dataset(cls.diagnostics_file, "r", format="NETCDF4") as root:
@@ -117,10 +119,10 @@ wind_v = 12
         initializer.make_cartesian_grid(nfirst, nsecond, res * 1e3)
 
         # Ice everywhere and all boundaries closed, except the x = 100 km end
-        initializer.mask[:, :] = 1.
-        initializer.mask[0, :] = 0.
-        initializer.mask[-1, :] = 0.
-        initializer.mask[:, 0] = 0.
+        initializer.mask[:, :] = 1.0
+        initializer.mask[0, :] = 0.0
+        initializer.mask[-1, :] = 0.0
+        initializer.mask[:, 0] = 0.0
 
         # Uniform concentration of 90%
         initializer.cice[:, :] = 0.9
@@ -129,7 +131,7 @@ wind_v = 12
         initializer.hice[:, :] = 0.2
 
         # Undamaged ice
-        initializer.damage[:, :] = 1.
+        initializer.damage[:, :] = 1.0
 
         # Ice and ocean temperature and salinity at the freezing point
         ice_salinity = 5  # should match Ice::s in constants.hpp
@@ -168,8 +170,12 @@ wind_v = 12
         hice = self.hice[np.isfinite(self.hice)]
         self.assertGreater(hice.size, 0, "No valid ice thickness values were loaded")
         self.assertGreater(hice.min(), 0.0, "No ice remains in the domain")
-        self.assertAlmostEqual(minimum, hice.min(), 4, "Min ice thickness not ~= " + str(minimum) + " m")
-        self.assertAlmostEqual(mean, hice.mean(), 4, "Mean ice thickness not ~= " + str(mean) + " m")
+        self.assertAlmostEqual(
+            minimum, hice.min(), 4, "Min ice thickness not ~= " + str(minimum) + " m"
+        )
+        self.assertAlmostEqual(
+            mean, hice.mean(), 4, "Mean ice thickness not ~= " + str(mean) + " m"
+        )
 
     def test_concentration(self):
         """
@@ -182,10 +188,18 @@ wind_v = 12
         minimum = 0.0212
 
         cice = self.cice[np.isfinite(self.cice)]
-        self.assertGreater(cice.size, 0, "No valid ice concentration values were loaded")
-        self.assertAlmostEqual(maximum, cice.max(), 4, "Max conentration not ~= " + str(maximum))
-        self.assertAlmostEqual(minimum, cice.min(), 4, "Min concentration not ~= " + str(minimum))
-        self.assertAlmostEqual(mean, cice.mean(), 2, "Mean concentration not ~= " + str(mean))
+        self.assertGreater(
+            cice.size, 0, "No valid ice concentration values were loaded"
+        )
+        self.assertAlmostEqual(
+            maximum, cice.max(), 4, "Max conentration not ~= " + str(maximum)
+        )
+        self.assertAlmostEqual(
+            minimum, cice.min(), 4, "Min concentration not ~= " + str(minimum)
+        )
+        self.assertAlmostEqual(
+            mean, cice.mean(), 2, "Mean concentration not ~= " + str(mean)
+        )
 
 
 if __name__ == "__main__":

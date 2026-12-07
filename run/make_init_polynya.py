@@ -14,14 +14,13 @@ fname = "init_polynya.nc"
 
 # The model expects everything in metres
 initializer = initMaker(fname, checkZeros=False)
-initializer.make_cartesian_grid(nfirst, nsecond, res*1e3)
+initializer.make_cartesian_grid(nfirst, nsecond, res * 1e3)
 
 # Ice everywhere and all boundaries closed, except the x = 100 km end
-initializer.mask[:, :] = 1.
-initializer.mask[0, :] = 0.
-initializer.mask[-1, :] = 0.
-initializer.mask[:, 0] = 0.
-#initializer.mask[:, -1] = 0. ## right
+initializer.mask[:, :] = 1.0
+initializer.mask[0, :] = 0.0
+initializer.mask[-1, :] = 0.0
+initializer.mask[:, 0] = 0.0
 
 # Uniform concentration of 90%
 initializer.cice[:, :] = 0.9
@@ -30,7 +29,7 @@ initializer.cice[:, :] = 0.9
 initializer.hice[:, :] = 0.2
 
 # Undamaged ice
-initializer.damage[:, :] = 1.
+initializer.damage[:, :] = 1.0
 
 # Ice and ocean temperature and salinity at the freezing point
 ice_salinity = 5  # should match Ice::s in constants.hpp
