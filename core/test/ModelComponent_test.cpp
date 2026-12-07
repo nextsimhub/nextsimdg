@@ -94,7 +94,7 @@ TEST_CASE("ModelState references arrays")
 
     state.addReference("field", source);
 
-    CHECK(&state.references.at("field")() == &source);
+    CHECK(&state.references.at("field").get() == &source);
     state.forEachData(
         [&source](const std::string&, const ModelArray& array) { CHECK(&array == &source); });
 }
@@ -107,7 +107,7 @@ TEST_CASE("ModelState resolves accessor references lazily")
     ModelState state;
 
     state.addReference("field", accessor);
-    CHECK(&state.references.at("field")() == &accessor.getHostRO());
+    CHECK(&state.references.at("field").get() == &accessor.getHostRO());
 }
 
 TEST_CASE("Diagnostic state appending")
@@ -130,7 +130,7 @@ TEST_CASE("Diagnostic state appending")
     component.appendStateDiagnostic(state);
 
     REQUIRE(state.references.count("field") == 1);
-    CHECK(&state.references.at("field")() == &component.field);
+    CHECK(&state.references.at("field").get() == &component.field);
 }
 
 class ModuleSemiShared : public ModelComponent {

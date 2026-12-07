@@ -224,7 +224,7 @@ void ConfigOutput::outputState(const ModelState& diagState)
                 inStoreData = storeData.count(key) > 0;
             }
             if (!inStoreData && fieldsForOutput.count(key) > 0) {
-                addToState(key, state, arrayRef());
+                addToState(key, state, arrayRef.get());
             }
         });
 
