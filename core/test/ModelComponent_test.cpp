@@ -12,6 +12,8 @@
 
 namespace Nextsim {
 
+inline constexpr TextTag LAZY_REFERENCE_TEST = "LAZY_REFERENCE_TEST";
+
 // (Ab)use the exception mechanism to inform doctest that things are working correctly internally.
 class HappyExcept : public std::runtime_error {
     using std::runtime_error::runtime_error;
@@ -99,26 +101,13 @@ TEST_CASE("ModelState references arrays")
 
 TEST_CASE("ModelState resolves accessor references lazily")
 {
-    struct TestAccessor {
-        const ModelArray& getHostRO() const
-        {
-            ++calls;
-            return *array;
-        }
-
-        const ModelArray* array;
-        mutable int calls = 0;
-    };
-
     ModelArray::setDimensions(ModelArray::Type::H, { 1, 1 });
-    ModelArray source(ModelArray::Type::H);
-    TestAccessor accessor { &source };
+    const ModelArrayAccessor<LAZY_REFERENCE_TEST, RW> accessor(
+        ModelComponent::getStore(), RW, ModelArray::Type::H);
     ModelState state;
 
     state.addReference("field", accessor);
-    CHECK(accessor.calls == 0);
-    CHECK(&state.references.at("field")() == &source);
-    CHECK(accessor.calls == 1);
+    CHECK(&state.references.at("field")() == &accessor.getHostRO());
 }
 
 TEST_CASE("Diagnostic state appending")

@@ -8,6 +8,7 @@
 #include "ModelArray.hpp"
 
 #include "include/ConfigMap.hpp"
+#include "include/ModelArrayAccessor.hpp"
 
 #include <functional>
 #include <map>
@@ -47,12 +48,10 @@ struct ModelState {
      * an early host-device synchronization. The accessor must outlive this
      * ModelState's use of the reference.
      *
-     * @tparam Accessor Type providing a const getHostRO() method.
      * @param name Name used to identify the array in this state.
-     * @param accessor Accessor that supplies the array on demand.
+     * @param accessor Read-only accessor that supplies the array on demand.
      */
-    template <typename Accessor>
-    void addReference(const std::string& name, const Accessor& accessor)
+    void addReference(const std::string& name, const ModelArrayAccessorBase<>& accessor)
     {
         references.emplace(
             name, [accessor]() -> const ModelArray& { return accessor.getHostRO(); });
