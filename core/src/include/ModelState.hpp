@@ -70,8 +70,7 @@ struct ModelState {
     template <typename Fn> void forEachDataReference(Fn&& fn) const
     {
         for (const auto& [name, array] : data) {
-            const ModelArray* arrayPtr = &array;
-            fn(name, [arrayPtr]() -> const ModelArray& { return *arrayPtr; });
+            fn(name, [&array]() -> const ModelArray& { return array; });
         }
         for (const auto& [name, array] : references) {
             if (data.count(name) == 0) {
