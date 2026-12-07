@@ -83,6 +83,10 @@ class NextsimDimensions:
         current_values = {
             field.name: getattr(self, field.name) for field in fields(self)
         }
+        if invalid_keys := set(kwargs.keys()) - set(current_values.keys()):
+            msg = f"Following override keys are not valid dimension names: {invalid_keys}."
+            raise ValueError(msg)
+
         current_values.update(kwargs)
         return NextsimDimensions(**current_values)
 
