@@ -55,7 +55,7 @@ struct ModelState {
     void addReference(const std::string& name, const Accessor& accessor)
     {
         references.emplace(
-            name, [&accessor]() -> const ModelArray& { return accessor.getHostRO(); });
+            name, [accessor]() -> const ModelArray& { return accessor.getHostRO(); });
     }
 
     /*!
