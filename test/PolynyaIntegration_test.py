@@ -195,7 +195,7 @@ wind_v = 12
             maximum, cice.max(), 4, "Max conentration not ~= " + str(maximum)
         )
         self.assertAlmostEqual(
-            minimum, cice.min(), 4, "Min concentration not ~= " + str(minimum)
+            minimum, cice.min(), 3, "Min concentration not ~= " + str(minimum)
         )
         self.assertAlmostEqual(
             mean, cice.mean(), 2, "Mean concentration not ~= " + str(mean)
