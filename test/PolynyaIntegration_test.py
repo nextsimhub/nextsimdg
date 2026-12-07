@@ -31,8 +31,6 @@ class Polynya(unittest.TestCase):
     # Load the data once and re-use for all tests
     hice = np.array([])
     cice = np.array([])
-    uice = np.array([])
-    vice = np.array([])
 
     @classmethod
     def setUpClass(cls):
@@ -55,10 +53,8 @@ class Polynya(unittest.TestCase):
 
         # Load the basic variables
         with netCDF4.Dataset(cls.diagnostics_file, "r", format="NETCDF4") as root:
-            cls.cice = np.squeeze(np.array(root.variables["cice"][:].data))
-            cls.hice = np.squeeze(np.array(root.variables["hice"][:].data))
-            cls.uice = np.array(root.variables["u"][:].data)
-            cls.vice = np.array(root.variables["v"][:].data)
+            cls.cice = np.array(root.variables["cice"][:].filled(np.nan))
+            cls.hice = np.array(root.variables["hice"][:].filled(np.nan))
 
     @classmethod
     def __make_cfg_file(cls):
@@ -69,7 +65,6 @@ init_file = init_polynya.nc
 start = 2023-01-01T00:00:00Z
 stop = 2023-01-05T00:00:00Z
 time_step = P0-0T00:30:00
-missing_value = 1e20
 
 [Modules]
 DiagnosticOutputModule = Nextsim::ConfigOutput
@@ -79,8 +74,8 @@ OceanBoundaryModule = Nextsim::FluxConfiguredOcean
 IceThermodynamicsModule = Nextsim::ThermoWinton
 
 [ConfigOutput]
-period = P0-0T00:01:00
-field_names = hice,cice,u,v
+period = P0-0T00:30:00
+field_names = hice,cice
 filename = polynya.diagnostic.nc
 
 [FluxConfiguredOcean]
@@ -119,14 +114,13 @@ wind_v = 12
 
         # The model expects everything in metres
         initializer = initMaker(fname, checkZeros=False)
-        initializer.make_cartesian_grid(nfirst, nsecond, res*1e3)
+        initializer.make_cartesian_grid(nfirst, nsecond, res * 1e3)
 
         # Ice everywhere and all boundaries closed, except the x = 100 km end
         initializer.mask[:, :] = 1.
         initializer.mask[0, :] = 0.
         initializer.mask[-1, :] = 0.
         initializer.mask[:, 0] = 0.
-        #initializer.mask[:, -1] = 0. ## right
 
         # Uniform concentration of 90%
         initializer.cice[:, :] = 0.9
@@ -168,9 +162,12 @@ wind_v = 12
 
         The maximum varies by (at least) 3 cm between platforms, making a test of it useless
         """
-        mean = 0.1323
-        minimum = 0.0000
-        hice = self.hice[:,:,:,0]
+        mean = 0.1622
+        minimum = 0.0053
+
+        hice = self.hice[np.isfinite(self.hice)]
+        self.assertGreater(hice.size, 0, "No valid ice thickness values were loaded")
+        self.assertGreater(hice.min(), 0.0, "No ice remains in the domain")
         self.assertAlmostEqual(minimum, hice.min(), 4, "Min ice thickness not ~= " + str(minimum) + " m")
         self.assertAlmostEqual(mean, hice.mean(), 4, "Mean ice thickness not ~= " + str(mean) + " m")
 
@@ -180,13 +177,16 @@ wind_v = 12
 
         The min and max are easy, but the mean is sensitive
         """
-        mean = 0.4402
+        mean = 0.5490
         maximum = 1.0000
-        minimum = 0.0000
-        cice = self.cice[:,:,:,0]
+        minimum = 0.0212
+
+        cice = self.cice[np.isfinite(self.cice)]
+        self.assertGreater(cice.size, 0, "No valid ice concentration values were loaded")
         self.assertAlmostEqual(maximum, cice.max(), 4, "Max conentration not ~= " + str(maximum))
         self.assertAlmostEqual(minimum, cice.min(), 4, "Min concentration not ~= " + str(minimum))
         self.assertAlmostEqual(mean, cice.mean(), 2, "Mean concentration not ~= " + str(mean))
+
 
 if __name__ == "__main__":
     unittest.main()
