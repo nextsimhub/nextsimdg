@@ -1154,7 +1154,8 @@ const ModelArray::MultiDim Xios::getFieldLocalDoFs(const ModelArray& modelarray)
     cxios_get_domain_ni(domain, &ni);
     int nj;
     cxios_get_domain_nj(domain, &nj);
-    return std::vector<size_t> { (size_t)ni, (size_t)nj };
+    // TODO: Runtime check against -ve values
+    return { static_cast<size_t>(ni), static_cast<size_t>(nj) };
 }
 
 /*!

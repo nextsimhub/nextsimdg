@@ -562,7 +562,7 @@ public:
     /*!
      * @brief Returns shape of the inner array
      */
-    const MultiDim getInnerShape() const { return std::vector({ m_innerNx, m_innerNy }); }
+    const MultiDim getInnerShape() const { return { m_innerNx, m_innerNy }; }
 
     /*!
      * @brief Get inner block from source array and copy into target
