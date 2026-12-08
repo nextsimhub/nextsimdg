@@ -126,7 +126,7 @@ public:
      * @brief Constructs a halo object from ModelArray
      * @param ma ModelArray object to create halo from
      */
-    Halo(ModelArray& ma)
+    Halo(const ModelArray& ma)
     {
         m_numComps = ma.nComponents();
         isVertex = ma.getType() == ModelArray::Type::VERTEX;
@@ -141,7 +141,7 @@ public:
      * @param dgvh DGVectorHolder object to create halo from
      */
     template <int N>
-    Halo(DGVectorHolder<N>& dgvh)
+    Halo(const DGVectorHolder<N>& dgvh)
         : Halo(static_cast<DGVector<N>&>(dgvh))
     {
     }
@@ -150,7 +150,7 @@ public:
      * @brief Constructs a halo object from DGVector
      * @param dgv DGVector object to create halo from
      */
-    template <int N> Halo(DGVector<N>& dgv)
+    template <int N> Halo(const DGVector<N>& dgv)
     {
         m_numComps = N;
         setTripolarFlags();
@@ -167,7 +167,7 @@ public:
      * It determines the component correction factor applied over the tripolar fold.
      *
      */
-    template <int N> Halo(CGVector<N>& cgv, Orientation orientation)
+    template <int N> Halo(const CGVector<N>& cgv, Orientation orientation)
     {
         m_numComps = 1;
         isCG = true;
@@ -558,6 +558,11 @@ public:
      * @brief Returns size of the inner flattened array
      */
     size_t getInnerSize() { return m_innerNx * m_innerNy; }
+
+    /*!
+     * @brief Returns shape of the inner array
+     */
+    const MultiDim getInnerShape() const { return { m_innerNx, m_innerNy }; }
 
     /*!
      * @brief Get inner block from source array and copy into target
