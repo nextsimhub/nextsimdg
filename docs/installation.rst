@@ -89,26 +89,32 @@ all required dependencies. The following command will create a ``spack`` environ
 ``nextsim`` in this example), load the ``spack`` environment and install the dependencies:
 
 .. code::
-
-   spack env create nextsim spack.yaml
-   spack env activate nextsim
-   spack install
+        
+        spack env create nextsim spack.yaml
+        spack env activate nextsim
+        spack install
 
 .. note::
-
-   This will install by building from source. This can take a significant amount of time, depending
-   on packages available on your machine and how your spack install is configured. If you use a
-   clean install of ``spack`` this could take 15-50 minutes on a modern CPU with 4-8 cores. It is
-   hard to give an accurate measurement but the idea is to be patient. This only needs to be done
-   once however, and then it can be loaded in seconds whenever you need it.
+        
+        This will install by building from source. This can take a significant amount of time, depending
+        on packages available on your machine and how your spack install is configured. If you use a
+        clean install of ``spack`` this could take 15-50 minutes on a modern CPU with 4-8 cores. It is
+        hard to give an accurate measurement but the idea is to be patient. This only needs to be done
+        once however, and then it can be loaded in seconds whenever you need it.
 
 To use the installed dependencies, you will need to load them first. If you are in the same bash
 session as the install they will be already loaded, but in future you can use the following command
 to activate the environment.
 
 .. code::
+        
+        spack env activate nextsim
 
-   spack env activate nextsim
+It might be necessary to update ``LD_LIBRARY_PATH`` as (this is a workaround for broken ``ncdump`` in the spack build recipe):
+
+.. code::
+        
+        export LD_LIBRARY_PATH=$(spack location -e)/.spack-env/view/lib:$LD_LIBRARY_PATH
 
 To unload an environment you can use the handy (and very fun) alias of ``despacktivate``. For more
 information on using ``spack`` environments please see `using environments
@@ -148,11 +154,15 @@ the submodule before building it. You can do this with the following commands:
         cmake -B build -S . -DCMAKE_BUILD_TYPE=Release
         cmake --build build
 
+If you want to use an MPI library installed in a non-standard location you will need to additionally set ``-DCMAKE_CXX_COMPILER`` and ``-DCMAKE_C_COMPILER``. Please see section on `Dependencies and Build for MPI Parallelisation <https://nextsim-dg.readthedocs.io/en/latest/installation.html#dependencies-and-build-for-mpi-parallelisation>`__ . It may also be required to point correct Zoltan directory:
+
+.. code::
+        
+        -DZoltan_INCLUDE_DIRS=$(spack location -e)/.spack-env/view/include
+
 The ``domain_decomp`` library is not required to build the nextSIM-DG model but
 it is required for running the tests and for generating domain decompositions
-for application case studies. See the `domain_decomp repo
-<https://github.com/nextsimhub/domain_decomp>`__ for further details on how to
-build and use the library.
+for application case studies. For further details on using ``domain_decomp`` and using ``neXtSIM_DG`` with MPI, please refer to `Running with MPI <https://nextsim-dg.readthedocs.io/en/latest/getting_started.html#running-with-mpi>`__ .
 
 Building nextSIM-DG
 -------------------
@@ -227,7 +237,7 @@ To build with GPU support, it is necessary to enable both the feature itself and
 
         cmake -B build -S . -DWITH_KOKKOS=ON -DKokkos_ENABLE_CUDA=ON -DWITH_THREADS=ON -DCMAKE_BUILD_TYPE=Release
  
-While it is currently not possible to use Kokkos and MPI together, OpenMP (``WITH_THREADS``) can be enabled to run modules that have not been ported to the device in parallel on the CPU. The OpenMP backend of Kokkos can be enabled as well, however it will only be used if no device backend is enabled. Same as the device backends, it should be used in concert with the basic OpenMP parallelisation and may have different performance characteristics then ``WITH_THREADS=ON`` alone.
+While it is currently not possible to use Kokkos and MPI together, OpenMP (``WITH_THREADS``) can be enabled to run modules that have not been ported to the device in parallel on the CPU. The OpenMP backend of Kokkos can be enabled as well, however it will only be used if no device backend is enabled. Same as the device backends, it should be used in concert with the basic OpenMP parallelisation and may have different performance characteristics then ``WITH_THREADS=ON`` alone. It might also be required to specify correct path to Python interpreter. PLease refer to the section `Python dependencies <https://nextsim-dg.readthedocs.io/en/latest/installation.html#python-dependencies>`__
 
 Single Precision
 ^^^^^^^^^^^^^^^^
