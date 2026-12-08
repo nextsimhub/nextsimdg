@@ -188,21 +188,25 @@ void GeoreferencedInput::update(const TimePoint& time)
     }
 }
 
-ModelArray GeoreferencedInput::getField(const std::string& fieldName) const
+void GeoreferencedInput::getField(const std::string& fieldName, ModelArrayAuto& destination) const
 {
-    ModelArray ma;
-    ma.reinitialize();
-
     // Just a linear interpolation between forcing data time steps.
     const auto frac = static_cast<FloatType>((currentTime - timeRange.before).seconds()
         / (timeRange.after - timeRange.before).seconds());
 
-    auto& before = forcingStateBefore.data.at(fieldName);
-    auto& after = forcingStateAfter.data.at(fieldName);
-#pragma omp parallel for
-    for (size_t i = 0; i < ma.size(); ++i)
-        ma[i] = frac * after[i] + (1 - frac) * before[i];
-    return ma;
+    const auto& before = forcingStateBefore.at(fieldName);
+    const auto& after = forcingStateAfter.at(fieldName);
+
+#if USE_KOKKOS
+    const auto destinationDevice = destination.deviceView();
+    overElementsAuto(OVER_ELEMENTS_LAMBDA(const ElementIndex i) {
+        destinationDevice(i, 0) = frac * after(i, 0) + (1. - frac) * before(i, 0);
+    });
+#else
+    destination.reinitialize();
+    overElementsAuto(OVER_ELEMENTS_LAMBDA(
+        const ElementIndex i) { destination[i] = frac * after[i] + (1 - frac) * before[i]; });
+#endif
 }
 
 void GeoreferencedInput::setWeights()
@@ -411,7 +415,7 @@ void GeoreferencedInput::findCellByWalking(
             ij[0] += dij[0];
             ij[1] += dij[1];
 
-            if (ij[0] < 0 || ij[1] < 0 || ij[0] >= dims[0] || ij[1] >= dims[1]) {
+            if (ij[0] >= dims[0] || ij[1] >= dims[1]) {
                 throw std::out_of_range("GeoreferencedInput::findCellByWalking: Point "
                     + std::to_string(targetLon) + ", " + std::to_string(targetLat)
                     + " is outside the grid.\n");
@@ -654,33 +658,71 @@ bool GeoreferencedInput::findLocalCoordinates(const size_t k, const double x00, 
     return true;
 }
 
-ModelState GeoreferencedInput::interpolateSpatially(const RawDataMap<FloatType>& rawData) const
+template <typename WeightType>
+KERNEL_IMPL_FUNCTION static FloatType interpolateValue(const FloatType f00, const FloatType f10,
+    const FloatType f01, const FloatType f11, const WeightType xi, const WeightType eta)
 {
-    ModelState state;
+    const FloatType etaFloat = static_cast<FloatType>(eta);
+    const FloatType xiFloat = static_cast<FloatType>(xi);
+
+    const FloatType N00 = (1 - xiFloat) * (1 - etaFloat);
+    const FloatType N10 = xiFloat * (1 - etaFloat);
+    const FloatType N01 = (1 - xiFloat) * etaFloat;
+    const FloatType N11 = xiFloat * etaFloat;
+
+    return N00 * f00 + N10 * f10 + N01 * f01 + N11 * f11;
+}
+
+template <typename DataView, typename IndexView, typename WeightView, typename Result>
+static void interpolateField(const DataView& data, const IndexView& ij00, const IndexView& ij10,
+    const IndexView& ij01, const IndexView& ij11, const WeightView& xi, const WeightView& eta,
+    Result& result)
+{
+#if USE_KOKKOS
+    ModelComponent::overElementsAuto(OVER_ELEMENTS_LAMBDA(const ElementIndex i) {
+        result(i, 0) = interpolateValue(
+            data(ij00[i]), data(ij10[i]), data(ij01[i]), data(ij11[i]), xi(i), eta(i));
+    });
+#else
+    ModelComponent::overElementsAuto(OVER_ELEMENTS_LAMBDA(const ElementIndex i) {
+        result[i] = interpolateValue(
+            data[ij00[i]], data[ij10[i]], data[ij01[i]], data[ij11[i]], xi[i], eta[i]);
+    });
+#endif
+}
+
+GeoreferencedInput::ForcingDataMap GeoreferencedInput::interpolateSpatially(
+    const RawDataMap<FloatType>& rawData) const
+{
+    ForcingDataMap state;
+
+#if USE_KOKKOS
+    const auto ij00Device = makeKokkosDeviceViewMap<MakeViewOptions::ALWAYS_COPY>("ij00", ij00);
+    const auto ij10Device = makeKokkosDeviceViewMap<MakeViewOptions::ALWAYS_COPY>("ij10", ij10);
+    const auto ij01Device = makeKokkosDeviceViewMap<MakeViewOptions::ALWAYS_COPY>("ij01", ij01);
+    const auto ij11Device = makeKokkosDeviceViewMap<MakeViewOptions::ALWAYS_COPY>("ij11", ij11);
+    const auto xiDevice = makeKokkosDeviceViewMap<MakeViewOptions::ALWAYS_COPY>("xi", xi);
+    const auto etaDevice = makeKokkosDeviceViewMap<MakeViewOptions::ALWAYS_COPY>("eta", eta);
+#endif
+
     for (const auto& dataPair : rawData) {
         // Structured bindings and omp don't mesh
         const std::string& name = dataPair.first;
         const std::vector<FloatType>& data = dataPair.second;
 
-        state.data[name].reinitialize();
-        ModelArray& ma = state.data.at(name);
-#pragma omp parallel for
-        for (size_t i = 0; i < ma.size(); ++i) {
-            const FloatType f00 = data[ij00[i]];
-            const FloatType f10 = data[ij10[i]];
-            const FloatType f01 = data[ij01[i]];
-            const FloatType f11 = data[ij11[i]];
-
-            const auto xii = static_cast<FloatType>(xi[i]);
-            const auto etai = static_cast<FloatType>(eta[i]);
-
-            const FloatType N00 = (1 - xii) * (1 - etai);
-            const FloatType N10 = xii * (1 - etai);
-            const FloatType N01 = (1 - xii) * etai;
-            const FloatType N11 = xii * etai;
-
-            ma[i] = N00 * f00 + N10 * f10 + N01 * f01 + N11 * f11;
-        }
+        ModelArray ma;
+        ma.reinitialize();
+#if USE_KOKKOS
+        const auto dataDevice = makeKokkosDeviceViewMap<MakeViewOptions::ALWAYS_COPY>("data", data);
+        DeviceViewMA maDevice(Kokkos::ViewAllocateWithoutInitializing("interpolated field"),
+            ma.getDataRef().rows(), ma.getDataRef().cols());
+        interpolateField(dataDevice, ij00Device, ij10Device, ij01Device, ij11Device, xiDevice,
+            etaDevice, maDevice);
+        state.emplace(name, std::move(maDevice));
+#else
+        interpolateField(data, ij00, ij10, ij01, ij11, xi, eta, ma);
+        state.emplace(name, std::move(ma));
+#endif
     }
 
     return state;
