@@ -86,17 +86,18 @@ TEST_CASE("Test array registration")
     REQUIRE(saw.data() == ras.refData());
 }
 
-TEST_CASE("ModelState references arrays")
+TEST_CASE("ModelState iterates over owned arrays")
 {
     ModelArray::setDimensions(ModelArray::Type::H, { 1, 1 });
     ModelArray source(ModelArray::Type::H);
     ModelState state;
 
-    state.addReference("field", source);
+    state.data.emplace("field", source);
 
-    CHECK(&state.references.at("field").get() == &source);
-    state.forEachData(
-        [&source](const std::string&, const ModelArray& array) { CHECK(&array == &source); });
+    CHECK(state.references.empty());
+    state.forEachData([&state](const std::string&, const ModelArray& array) {
+        CHECK(&array == &state.data.at("field"));
+    });
 }
 
 TEST_CASE("ModelState resolves accessor references lazily")
@@ -107,13 +108,19 @@ TEST_CASE("ModelState resolves accessor references lazily")
     ModelState state;
 
     state.addReference("field", accessor);
-    CHECK(&state.references.at("field").get() == &accessor.getHostRO());
+    CHECK(&state.references.at("field").getHostRO() == &accessor.getHostRO());
 }
 
 TEST_CASE("Diagnostic state appending")
 {
     class DiagnosticComponent : public ModelComponent {
     public:
+        DiagnosticComponent()
+            : field(fieldStore, RW, ModelArray::Type::H)
+        {
+            field.getHostRW().reinitialize();
+        }
+
         std::string getName() const override { return "DiagnosticComponent"; }
         void setData(const ModelState::DataMap&) override { }
         void appendStateDiagnostic(ModelState& state) const override
@@ -121,7 +128,8 @@ TEST_CASE("Diagnostic state appending")
             state.addReference("field", field);
         }
 
-        ModelArray field { ModelArray::Type::H };
+        ModelArrayStore fieldStore;
+        ModelArrayAccessor<LAZY_REFERENCE_TEST, RW> field;
     };
 
     ModelArray::setDimensions(ModelArray::Type::H, { 1, 1 });
@@ -130,7 +138,7 @@ TEST_CASE("Diagnostic state appending")
     component.appendStateDiagnostic(state);
 
     REQUIRE(state.references.count("field") == 1);
-    CHECK(&state.references.at("field").get() == &component.field);
+    CHECK(&state.references.at("field").getHostRO() == &component.field.getHostRO());
 }
 
 class ModuleSemiShared : public ModelComponent {

@@ -10,59 +10,19 @@
 #include "include/ConfigMap.hpp"
 #include "include/ModelArrayAccessor.hpp"
 
-#include <functional>
 #include <map>
 #include <string>
 #include <utility>
-#include <variant>
 
 namespace Nextsim {
 
 struct ModelState {
     typedef std::map<std::string, ModelArray> DataMap;
-    //! Deferred accessor or reference to a read-only array.
-    class DataReference {
-    public:
-        explicit DataReference(const ModelArray& array)
-            : reference(std::cref(array))
-        {
-        }
-        explicit DataReference(const ModelArrayAccessorBase<>& accessor)
-            : reference(accessor)
-        {
-        }
-
-        //! Resolves the reference; accessor-backed data may synchronize to the host.
-        [[nodiscard]] const ModelArray& get() const
-        {
-            if (const auto* accessor = std::get_if<ModelArrayAccessorBase<>>(&reference)) {
-                return accessor->getHostRO();
-            }
-            return std::get<std::reference_wrapper<const ModelArray>>(reference).get();
-        }
-
-    private:
-        std::variant<ModelArrayAccessorBase<>, std::reference_wrapper<const ModelArray>> reference;
-    };
-    typedef std::map<std::string, DataReference> ReferenceMap;
+    typedef std::map<std::string, ModelArrayAccessorBase<>> ReferenceMap;
 
     DataMap data;
     ConfigMap config;
     ReferenceMap references;
-
-    /*!
-     * @brief Adds a deferred reference to an existing array.
-     *
-     * The array is not copied. It must outlive this ModelState's use of the
-     * reference. The reference is evaluated only when data is requested.
-     *
-     * @param name Name used to identify the array in this state.
-     * @param array Array to reference.
-     */
-    void addReference(const std::string& name, const ModelArray& array)
-    {
-        references.emplace(name, array);
-    }
 
     /*!
      * @brief Adds a deferred reference through a model-array accessor.
@@ -81,39 +41,24 @@ struct ModelState {
     }
 
     /*!
-     * @brief Iterates over owned data and deferred data references.
+     * @brief Iterates over owned data and deferred accessor references.
      *
      * Owned data takes precedence when a name exists in both maps. The
-     * callback receives the name and a deferred reference; calling get() on
-     * that reference resolves the array and may synchronize it to the host.
-     *
-     * @param fn Callable accepting (const std::string&, const DataReference&).
-     */
-    template <typename Fn> void forEachDataReference(Fn&& fn) const
-    {
-        for (const auto& [name, array] : data) {
-            fn(name, DataReference(array));
-        }
-        for (const auto& [name, array] : references) {
-            if (data.count(name) == 0) {
-                fn(name, array);
-            }
-        }
-    }
-
-    /*!
-     * @brief Iterates over all arrays, resolving deferred references.
-     *
-     * Owned data takes precedence when a name exists in both maps. Deferred
-     * references are resolved immediately before their array is passed to the
-     * callback.
+     * callback receives each array after accessor-backed references have been
+     * resolved, which may synchronize device data to the host.
      *
      * @param fn Callable accepting (const std::string&, const ModelArray&).
      */
     template <typename Fn> void forEachData(Fn&& fn) const
     {
-        forEachDataReference(
-            [&fn](const std::string& name, const DataReference& array) { fn(name, array.get()); });
+        for (const auto& [name, array] : data) {
+            fn(name, array);
+        }
+        for (const auto& [name, array] : references) {
+            if (data.count(name) == 0) {
+                fn(name, array.getHostRO());
+            }
+        }
     }
 
     /*!
@@ -127,7 +72,7 @@ struct ModelState {
     {
         for (const auto& [name, array] : references) {
             if (data.count(name) == 0) {
-                data.emplace(name, array.get());
+                data.emplace(name, array.getHostRO());
             }
         }
         references.clear();

@@ -213,20 +213,27 @@ void ConfigOutput::outputState(const ModelState& diagState)
         }
     }
 
-    // Filter the passed state by the field names for output
-    diagState.forEachDataReference(
-        [&](const std::string& key, const ModelState::DataReference& arrayRef) {
-            // Avoid double counting
-            bool inStoreData;
-            if (externalNames.count(key)) {
-                inStoreData = storeData.count(externalNames.at(key)) > 0;
-            } else {
-                inStoreData = storeData.count(key) > 0;
-            }
-            if (!inStoreData && fieldsForOutput.count(key) > 0) {
-                addToState(key, state, arrayRef.get());
-            }
-        });
+    auto isInStoreData = [&](const std::string& key) {
+        if (externalNames.count(key)) {
+            return storeData.count(externalNames.at(key)) > 0;
+        }
+        return storeData.count(key) > 0;
+    };
+
+    // Filter owned data in the passed state by the field names for output
+    for (const auto& [key, array] : diagState.data) {
+        if (!isInStoreData(key) && fieldsForOutput.count(key) > 0) {
+            addToState(key, state, array);
+        }
+    }
+
+    // Resolve only selected accessor-backed references.
+    for (const auto& [key, accessor] : diagState.references) {
+        if (diagState.data.count(key) == 0 && !isInStoreData(key)
+            && fieldsForOutput.count(key) > 0) {
+            addToState(key, state, accessor.getHostRO());
+        }
+    }
 
     /*
      * Produce output either:
