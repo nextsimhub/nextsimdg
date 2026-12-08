@@ -7,6 +7,7 @@
 #include "include/ConfiguredModule.hpp"
 #include "include/ModelMetadata.hpp"
 #include "include/StructureFactory.hpp"
+#include "include/gridNames.hpp"
 
 namespace Nextsim {
 void PrognosticData::writeRestartFile(const std::string& filePath) const
@@ -19,6 +20,7 @@ void PrognosticData::writeRestartFile(const std::string& filePath) const
 
     auto& meta = ModelMetadata::getInstance();
     meta.affixCoordinates(state);
+    state.data[maskName] = oceanMask();
 
     StructureFactory::fileFromState(state, filePath, true);
 }
