@@ -28,14 +28,14 @@ As part of the 0.2.0 release, the model can be operated on a simple example with
 
 The initial state file can be generated using the Python script ``make_init.py`` available in the ``run`` directory. Be sure to have installed python and the netCDF4 library (see the :doc:`Installation <installation>` page) and run it with ``python make_init.py``. This generates a file for the initial state ``init_rect30x30.nc`` of the correct format, which is a netCDF file of the correct structure. The desired data can be provided by editing the python script.
 
-An example of a configuration file ``init_rect30x30.nc`` can be found in the ``run`` directory.
+An example of an initial state file ``init_rect30x30.nc`` is then found in the ``run`` directory.
 
 .. _running-the-model:
 
 Running the model
 ~~~~~~~~~~~~~~~~~
 
-All is happenning in the ``run`` directory : you have the configuration file and the initial state file there, you need to make a link to the compiled model ``nextsim``: ``ln -sf ../build/nextsim`` (we assume you already compiled it with one of the methods described in the :doc:`Installation <installation>` page).
+All is happening in the ``run`` directory : you have the configuration file and the initial state file there, you need to make a link to the compiled model ``nextsim``: ``ln -sf ../build/nextsim`` (we assume you already compiled it with one of the methods described in the :doc:`Installation <installation>` page).
 
 To run on multiple CPU threads or on a GPU, build the model accordingly first — see :ref:`Building for CPU with OpenMP <building-for-cpu-with-openmp>` or :ref:`Building for GPU with OpenMP <building-for-gpu-with-openmp>`. To run with MPI instead, see :ref:`Running with MPI <running-with-mpi>` below.
 
@@ -63,7 +63,7 @@ or
 
     mpirun -n 2 ./nextsim --config-file config_simple_example.cfg --model.partition_file partition_metadata_2.nc
     
-, respectively.    
+respectively.
 
 To create the partition file for your grid, run the ``decomp`` executable from the ``domain_decomp`` build (see :ref:`Building for CPU with MPI <building-for-cpu-with-mpi>`), giving it the grid file and the names of the x and y dimensions in that file (check these with ``ncdump -h <grid file>``). For the simple example grid ``init_rect30x30.nc`` this is:
 

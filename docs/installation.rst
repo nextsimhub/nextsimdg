@@ -31,7 +31,7 @@ To compile nextSIM-DG, you need to install first some libraries :
   - `Boost`_
   - `CMake`_
 
-**Installing dependencies on on MAC OS**
+**Installing dependencies on macOS**
 
 If your package manager is `Homebrew`_ :
 
@@ -267,7 +267,7 @@ The dynamics for nextSIM-DG are chosen at the point of configuring CMake. This i
 
 * ``DG2``: Second order discontinuous Galerkin dynamics on a 2D rectangular grid. Advection calculations are performed with 6 DG components.
 
-The syntax for chosing the dynamics via CMake is the standard method of providing options to CMake. For example, to compile the model with second order discontinuous Galerkin dynamics (``DG2``), the CMake command line with the dynamics argument would be
+The syntax for choosing the dynamics via CMake is the standard method of providing options to CMake. For example, to compile the model with second order discontinuous Galerkin dynamics (``DG2``), the CMake command line with the dynamics argument would be
 
 .. code::
 
@@ -276,7 +276,7 @@ The syntax for chosing the dynamics via CMake is the standard method of providin
 Using Dockerfiles for Development or Production Runs
 ----------------------------------------------------
 
-In the ``Dockerfiles`` directory we provide two ``Dockerfile``'s are provided.
+In the ``Dockerfiles`` directory two ``Dockerfiles`` are provided.
 
 - ``Dockerfile.devenv`` - This is the ``Dockerfile`` used to build the development image (``ghcr.io/nextsimhub/nextsimdg-dev-env``), that is
   used in the GitHub CI.
