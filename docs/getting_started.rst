@@ -64,3 +64,14 @@ or
     mpirun -n 2 ./nextsim --config-file config_simple_example.cfg --model.partition_file partition_metadata_2.nc
     
 , respectively.    
+
+To create the partition file for your grid, run the ``decomp`` executable from the ``domain_decomp`` build (see :ref:`Building for CPU with MPI <building-for-cpu-with-mpi>`), giving it the grid file and the names of the x and y dimensions in that file (check these with ``ncdump -h <grid file>``). For the simple example grid ``init_rect30x30.nc`` this is:
+
+.. code-block:: bash
+
+    mpirun -n 2 ../domain_decomp/build/decomp -g init_rect30x30.nc -x x_dim -y y_dim
+
+The number of MPI processes used to run ``decomp`` sets the number of partitions. ``decomp`` writes ``partition_mask_<num_mpi_processes>.nc`` (the partitioning as a mask, useful for checking) and ``partition_metadata_<num_mpi_processes>.nc`` (read by nextSIM-DG) to the current working directory — use the latter as the ``partition_file`` above. Note that you will need a specific partition file depending on the number of processes you want to run. For more detailed guidance on the tool and its options (dimension order, land mask, etc.), see `the domain_decomp repo <https://github.com/nextsimhub/domain_decomp>`__ .
+
+Any configuration file can be run this way, for example the benchmark case ``config_benchmark.cfg``, as long as a partition file matching its grid and number of processes is provided (generate one with the decomposition tool as described above). The test suite also includes MPI-parallel tests, which are run with ``ctest`` as described in :ref:`Running Tests <running-tests>` .
+
