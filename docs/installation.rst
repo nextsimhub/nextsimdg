@@ -121,6 +121,8 @@ To unload an environment you can use the handy (and very fun) alias of ``despack
 information on using ``spack`` environments please see `using environments
 <https://spack.readthedocs.io/en/latest/environments.html#using-environments>`_.
 
+.. _python-dependencies:
+
 Python dependencies
 -------------------
 
@@ -139,48 +141,34 @@ required Python packages with
    environment. If you need to point the build at a specific Python interpreter,
    pass ``-DPython_EXECUTABLE=/path/to/python`` when configuring CMake.
 
-Building domain_decomp
-----------------------
-NextSIM-DG uses the ``domain_decomp`` library for generating domain
-decompositions for MPI parallel simulations. This library is included in the
-``nextsimdg`` repository as a submodule, so you need to initialize and update
-the submodule before building it. You can do this with the following commands:
+Building nextSIM-DG
+-------------------
+After all dependencies have been installed, we can build the code. There are three ways to build and run the model, each described in its own section below:
 
-.. code::
+- on a **CPU with OpenMP**: :ref:`Building for CPU with OpenMP <building-for-cpu-with-openmp>`
+- on a **GPU with OpenMP**: :ref:`Building for GPU with OpenMP <building-for-gpu-with-openmp>`
+- on a **CPU with MPI**: :ref:`Building for CPU with MPI <building-for-cpu-with-mpi>`
 
-        cd nextsimdg
-        git submodule init
-        git submodule update
-        cd domain_decomp
-        cmake -B build -S . -DCMAKE_BUILD_TYPE=Release
-        cmake --build build
+How to run the model once it is built is described in the :doc:`Getting Started <getting_started>` guide.
 
-If you want to use an MPI library installed in a non-standard location you will need to additionally set ``-DCMAKE_CXX_COMPILER`` and ``-DCMAKE_C_COMPILER``; see `Dependencies and Build for MPI Parallelisation <https://nextsim-dg.readthedocs.io/en/latest/installation.html#dependencies-and-build-for-mpi-parallelisation>`__ .
+.. _building-for-cpu-with-openmp:
 
-If CMake cannot find Zoltan automatically (for example when it was built with a non-CMake build system, as is the case for the Spack build), point it at the Spack environment view with ``-DZoltan_ROOT``, which is honoured both by ``find_package(Zoltan)`` and by the ``find_library`` fallback in ``domain_decomp``'s CMakeLists:
+Building for CPU with OpenMP
+----------------------------
+The basic build runs on a single CPU core:
 
 .. code-block:: bash
 
-    cmake -B build -S . -DCMAKE_BUILD_TYPE=Release -DZoltan_ROOT=$(spack location -e)/.spack-env/view
+    cd nextsimdg
+    cmake -B build -S . -DCMAKE_BUILD_TYPE=Release
+    cmake --build build
 
-The ``domain_decomp`` library is not required to build the nextSIM-DG model but
-it is required for running the tests and for generating domain decompositions
-for application case studies. See the `domain_decomp repo
-<https://github.com/nextsimhub/domain_decomp>`__ for further details on how to
-build and use the library, including its command-line options (e.g. the grid
-dimension labels and the number of MPI processes). For running neXtSIM-DG with
-MPI, see `Running with MPI
-<https://nextsim-dg.readthedocs.io/en/latest/getting_started.html#running-with-mpi>`__ .
+To additionally enable OpenMP threading on the CPU, configure with ``WITH_THREADS=ON``:
 
-Building nextSIM-DG
--------------------
-After all dependencies have been installed, we can build the code:
+.. code-block:: bash
 
-.. code::
-
-        cd nextsimdg
-        cmake -B build -S . -DCMAKE_BUILD_TYPE=Release
-        cmake --build build
+    cmake -B build -S . -DCMAKE_BUILD_TYPE=Release -DWITH_THREADS=ON
+    cmake --build build
 
 .. note::
 
@@ -189,6 +177,85 @@ After all dependencies have been installed, we can build the code:
    ``Release`` enables compiler optimizations and is recommended for running
    simulations. Use ``Debug`` instead (``-DCMAKE_BUILD_TYPE=Debug``) when
    developing, e.g. for a build with debug symbols and no optimizations.
+
+The number of OpenMP threads used at run time can be controlled with the standard ``OMP_NUM_THREADS`` environment variable. See :ref:`Running the model <running-the-model>` for how to run the model.
+
+.. _building-for-gpu-with-openmp:
+
+Building for GPU with OpenMP
+----------------------------
+The GPU version of nextSIM-DG uses `Kokkos <https://github.com/kokkos/kokkos>`_ to support different devices. In principle, every target that Kokkos supports should work for nextSIM-DG as well. However, development and testing is mostly done with the CUDA backend, so expect more friction when targeting non NVIDIA GPUs. The library can be acquired through a package manager, e.g.
+
+.. code-block:: bash
+
+    sudo apt-get install kokkos
+
+In case that no suitable version of Kokkos is available on the system, a `copy <https://github.com/kokkos/kokkos/releases>`_ of the library can be placed in ``lib/kokkos``.
+To build with GPU support, it is necessary to enable both the feature itself and an appropriate `kokkos backend <https://kokkos.org/kokkos-core-wiki/get-started/configuration-guide.html>`_:
+
+.. code-block:: bash
+
+    cmake -B build -S . -DWITH_KOKKOS=ON -DKokkos_ENABLE_CUDA=ON -DWITH_THREADS=ON -DCMAKE_BUILD_TYPE=Release
+
+While it is currently not possible to use Kokkos and MPI together, OpenMP (``WITH_THREADS``) can be enabled to run modules that have not been ported to the device in parallel on the CPU. The OpenMP backend of Kokkos can be enabled as well, however it will only be used if no device backend is enabled. Same as the device backends, it should be used in concert with the basic OpenMP parallelisation and may have different performance characteristics than ``WITH_THREADS=ON`` alone. If you need to point the build at a specific Python interpreter, see :ref:`Python dependencies <python-dependencies>` .
+
+Single Precision
+^^^^^^^^^^^^^^^^
+With Kokkos, there is experimental support for single precision, which is controlled by the option
+
+.. code-block:: bash
+
+    cmake -B build -S . -DUSE_SINGLE_PRECISION=ON
+
+When switched on all data and computations use ``float`` instead of ``double``, cutting the memory footprint in half and providing a significant speedup, especially on consumer grade GPUs. This option currently does not work with XIOS or MPI.
+
+.. _building-for-cpu-with-mpi:
+
+Building for CPU with MPI
+-------------------------
+To build the code with MPI support, we need to install the respective compiler as well as parallel NetCDF support.
+
+For example, on Debian-based Linux we need to also do:
+
+.. code-block:: bash
+
+    sudo apt-get install libnetcdf-mpi-dev
+    sudo apt-get install openmpi-bin libopenmpi-dev
+
+The cmake call has to enable MPI support:
+
+.. code-block:: bash
+
+    cmake -B build -S . -DENABLE_MPI=ON -DCMAKE_BUILD_TYPE=Release
+
+You might need to tell cmake which compiler to use, e.g.
+
+.. code-block:: bash
+
+    cmake -B build -S . -DCMAKE_CXX_COMPILER=/usr/bin/mpicxx -DENABLE_MPI=ON -DCMAKE_BUILD_TYPE=Release
+
+OpenMP threading can additionally be enabled per MPI rank by adding ``-DWITH_THREADS=ON`` (hybrid MPI+OpenMP); the number of threads per rank is then controlled with the ``OMP_NUM_THREADS`` environment variable.
+
+Building domain_decomp
+^^^^^^^^^^^^^^^^^^^^^^
+NextSIM-DG uses the ``domain_decomp`` library for generating domain decompositions for MPI parallel simulations. This library is included in the ``nextsimdg`` repository as a submodule, so you need to initialize and update the submodule before building it (using the MPI compilers as shown above if your MPI library is installed in a non-standard location). You can do this with the following commands:
+
+.. code-block:: bash
+
+    cd nextsimdg
+    git submodule init
+    git submodule update
+    cd domain_decomp
+    cmake -B build -S . -DCMAKE_BUILD_TYPE=Release
+    cmake --build build
+
+If CMake cannot find Zoltan automatically (for example when it was built with a non-CMake build system, as is the case for the Spack build), point it at the Spack environment view with ``-DZoltan_ROOT``, which is honoured both by ``find_package(Zoltan)`` and by the ``find_library`` fallback in ``domain_decomp``'s CMakeLists:
+
+.. code-block:: bash
+
+    cmake -B build -S . -DCMAKE_BUILD_TYPE=Release -DZoltan_ROOT=$(spack location -e)/.spack-env/view
+
+The ``domain_decomp`` library is not required to build the nextSIM-DG model but it is required for running the MPI tests and for generating domain decompositions for application case studies. For basic usage of the ``decomp`` executable to generate a partition file, and for running neXtSIM-DG with MPI, see :ref:`Running with MPI <running-with-mpi>` . For more detailed guidance on the tool, including its command-line options (e.g. the grid dimension labels and the number of MPI processes), see the `domain_decomp repo <https://github.com/nextsimhub/domain_decomp>`__ .
 
 Configuring the dynamics
 ------------------------
@@ -205,57 +272,6 @@ The syntax for chosing the dynamics via CMake is the standard method of providin
 .. code::
 
         cmake -B build -S . -DDynamicsType=DG2
-
-Dependencies and Build for MPI Parallelisation
-----------------------------------------------
-
-To build the code with MPI support, we need to install the respective compiler as well as parallel NetCDF support.
-
-For example, on Debian-based Linux we need to also do:
-
-.. code::
-
-        sudo apt-get install libnetcdf-mpi-dev
-        sudo apt-get install openmpi-bin libopenmpi-dev
-
-The cmake call has to enable MPI support:
-
-.. code::
-
-        cmake -B build -S . -DENABLE_MPI=ON -DCMAKE_BUILD_TYPE=Release
-
-You might need to tell cmake which compiler to use, e.g.
-
-.. code::
-
-        cmake -B build -S . -DCMAKE_CXX_COMPILER=/usr/bin/mpicxx -DENABLE_MPI=ON -DCMAKE_BUILD_TYPE=Release
-
-Dependencies and Build for GPU
-----------------------------------------------
-The GPU version of nextSIM-DG uses `Kokkos <https://github.com/kokkos/kokkos>`_ to support different devices. In principle, every target that Kokkos supports should work for nextSIM-DG as well. However, development and testing is mostly done with the CUDA backend, so expect more friction when targeting non NVIDIA GPUs. The library can be acquired through a package manager, e.g.
-
- .. code::
-
-        sudo apt-get install kokkos
-
-In case that no suitable version of Kokkos is available on the system, a `copy <https://github.com/kokkos/kokkos/releases>`_ of the library can be placed in ``lib/kokkos``.
-To build with GPU support, it is necessary to enable both the feature itself and an appropriate `kokkos backend <https://kokkos.org/kokkos-core-wiki/get-started/configuration-guide.html>`_:
-
-.. code::
-
-        cmake -B build -S . -DWITH_KOKKOS=ON -DKokkos_ENABLE_CUDA=ON -DWITH_THREADS=ON -DCMAKE_BUILD_TYPE=Release
- 
-While it is currently not possible to use Kokkos and MPI together, OpenMP (``WITH_THREADS``) can be enabled to run modules that have not been ported to the device in parallel on the CPU. The OpenMP backend of Kokkos can be enabled as well, however it will only be used if no device backend is enabled. Same as the device backends, it should be used in concert with the basic OpenMP parallelisation and may have different performance characteristics than ``WITH_THREADS=ON`` alone. If you need to point the build at a specific Python interpreter, see `Python dependencies <https://nextsim-dg.readthedocs.io/en/latest/installation.html#python-dependencies>`__ .
-
-Single Precision
-^^^^^^^^^^^^^^^^
-With Kokkos, there is experimental support for single precision, which is controlled by the option
-
-.. code::
-
-        cmake -B build -S . -DUSE_SINGLE_PRECISION=ON
-
-When switched on all data and computations use ``float`` instead of ``double``, cutting the memory footprint in half and providing a significant speedup, especially on consumer grade GPUs. This option currently does not work with XIOS or MPI.
 
 Using Dockerfiles for Development or Production Runs
 ----------------------------------------------------
@@ -314,6 +330,8 @@ build arguments (``--build-arg`` that can be specified at build time). For examp
 
 For a full list of options, please see ``Dockerfile.production``. By default ``MPI`` and ``xios``
 options are disabled and the number of build jobs is 1.
+
+.. _running-tests:
 
 Running Tests
 -------------
