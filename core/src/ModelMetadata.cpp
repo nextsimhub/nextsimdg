@@ -33,6 +33,18 @@
 #include <ncVar.h>
 #endif
 
+/**
+ * @brief Check if the rank touches the top edge
+ */
+static bool rankTouchesTopEdge(int globalExtentY, int localCornerY, int localExtentY)
+{
+    const auto remainder = localCornerY + localExtentY - globalExtentY;
+    if (remainder > 0) {
+        throw std::runtime_error("Rank corner + extent exceeds global extent in Y direction.");
+    }
+    return remainder == 0;
+}
+
 namespace Nextsim {
 
 const std::string& ModelMetadata::structureName() const
@@ -48,6 +60,9 @@ ModelMetadata::ModelMetadata(std::string partitionFile)
             "ModelMetadata :: getInstance() called without partition file in MPI build.");
     }
     getPartitionMetadata(partitionFile);
+
+    hasTripolarFold
+        = tripolarTopology && rankTouchesTopEdge(globalExtentY, localCornerY, localExtentY);
     static bool doneOnce = doOnce();
     isInitialized = true;
 }
@@ -137,6 +152,16 @@ void ModelMetadata::getPartitionMetadata(std::string partitionFile)
         netCDF::NcFile ncFile(partitionFile, netCDF::NcFile::read);
         int sizes = ncFile.getDim("L").getSize();
         int nBoxes = ncFile.getDim("P").getSize();
+
+        // Detect tripolar topology: attribute is written only when the domain
+        // decomposition tool was run with --tripolar (value 1). Absent or 0 means false.
+        netCDF::NcGroupAtt tripolarAtt = ncFile.getAtt("tripolar");
+        if (!tripolarAtt.isNull()) {
+            int tripolarValue = 0;
+            tripolarAtt.getValues(&tripolarValue);
+            tripolarTopology = (tripolarValue != 0);
+        }
+
         auto& modelMPI = ModelMPI::getInstance();
         auto mpiSize = modelMPI.getSize();
         if (nBoxes != mpiSize) {
@@ -291,7 +316,8 @@ void ModelMetadata::setDimensionsFromFile(const std::string& filename)
             // Determine coordinate system and communicate to XIOS
             const bool isSpherical
                 = (!ncFile.getVar("longitude").isNull() && !ncFile.getVar("latitude").isNull());
-            if (!isSpherical && ncFile.getVar("x").isNull() && ncFile.getVar("y").isNull()) {
+            if (!isSpherical && ncFile.getVar("x_dim").isNull()
+                && ncFile.getVar("y_dim").isNull()) {
                 throw std::runtime_error(
                     "ModelMetadata: Could not find coordinate system variables 'longitude' and"
                     " 'latitude' or 'x' and 'y' in input file '"

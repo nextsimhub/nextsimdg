@@ -142,7 +142,7 @@ void HiblerSpread::update(const TimestepTime& tstep)
         hIce[i] += newIce[i];
 
         // applyLimits
-        if (cIce[i] < cMin || hIce[i] < hMin) {
+        if (cIce[i] < cMin || hIce[i] / cIce[i] < hMin) {
             qow[i] += Water::Lf * (hIce[i] * Ice::rho + hSnow[i] * Ice::rhoSnow) / dt;
             deltaCIce[i] = -cIce[i];
             deltaHice[i] = -hIce[i];

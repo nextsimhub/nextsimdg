@@ -254,7 +254,11 @@ void ConfigOutput::outputState(const ModelState& diagState)
 
         Logged::info("ConfigOutput: Outputting " + std::to_string(state.data.size()) + " fields to "
             + currentFileName + " at " + meta.time().format() + "\n");
-
+#ifdef USE_XIOS
+        // meta.affixCoordinates(state);
+        StructureFactory::fileFromState(state, currentFileName, false);
+        lastOutput = meta.time();
+#else
         // Rotate the vectors first
         for (const auto& [u, v] : vectors) {
             if (state.data.count(u) && state.data.count(v))
@@ -271,6 +275,7 @@ void ConfigOutput::outputState(const ModelState& diagState)
 
         // Reset output state
         state = { .data = {}, .config = diagState.config };
+#endif
     }
 }
 
