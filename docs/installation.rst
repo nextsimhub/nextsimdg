@@ -31,7 +31,7 @@ To compile nextSIM-DG, you need to install first some libraries :
   - `Boost`_
   - `CMake`_
 
-**Installing dependencies on on MAC OS**
+**Installing dependencies on macOS**
 
 If your package manager is `Homebrew`_ :
 
@@ -273,26 +273,10 @@ If CMake cannot find Zoltan automatically (for example when it was built with a 
 
 The ``domain_decomp`` library is not required to build the nextSIM-DG model but it is required for running the MPI tests and for generating domain decompositions for application case studies. For basic usage of the ``decomp`` executable to generate a partition file, and for running neXtSIM-DG with MPI, see :ref:`Running with MPI <running-with-mpi>` . For more detailed guidance on the tool, including its command-line options (e.g. the grid dimension labels and the number of MPI processes), see the `domain_decomp repo <https://github.com/nextsimhub/domain_decomp>`__ .
 
-Configuring the dynamics
-------------------------
-The dynamics for nextSIM-DG are chosen at the point of configuring CMake. This is in contrast to most of the model configuration, which is done at model run time. The dynamics are set through the configuration option ``DynamicsType``. The available options for the dynamics are
-
-* ``DG1``: First order discontinuous Galerkin dynamics on a 2D rectangular grid. Advection calculations are performed with 3 DG components.
-
-  * This is the default option if no other option is provided to CMake.
-
-* ``DG2``: Second order discontinuous Galerkin dynamics on a 2D rectangular grid. Advection calculations are performed with 6 DG components.
-
-The syntax for chosing the dynamics via CMake is the standard method of providing options to CMake. For example, to compile the model with second order discontinuous Galerkin dynamics (``DG2``), the CMake command line with the dynamics argument would be
-
-.. code::
-
-        cmake -B build -S . -DDynamicsType=DG2
-
 Using Dockerfiles for Development or Production Runs
 ----------------------------------------------------
 
-In the ``Dockerfiles`` directory we provide two ``Dockerfile``'s are provided.
+In the ``Dockerfiles`` directory two ``Dockerfiles`` are provided.
 
 - ``Dockerfile.devenv`` - This is the ``Dockerfile`` used to build the development image (``ghcr.io/nextsimhub/nextsimdg-dev-env``), that is
   used in the GitHub CI.
