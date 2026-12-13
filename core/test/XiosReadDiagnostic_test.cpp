@@ -6,7 +6,9 @@
 #include <doctest/extensions/doctest_mpi.h>
 #undef INFO
 
+#include "cgVector.hpp"
 #include "include/Finalizer.hpp"
+#include "include/Halo.hpp"
 #include "include/Model.hpp"
 #include "include/ModelMPI.hpp"
 #include "include/NextsimModule.hpp"
@@ -77,11 +79,21 @@ MPI_TEST_CASE("TestXiosReadDiagnostic", 3)
     REQUIRE(modelstate.data.count(sssName) > 0);
     REQUIRE(modelstate.data.count(latitudeName) > 0);
     REQUIRE(modelstate.data.count(longitudeName) > 0);
+
     for (const auto [fieldName, modelarray] : modelstate.data) {
         if (fieldName == sssName) {
+            // Extract the inner block of the ModelArray
+            Halo halo(modelarray);
+            ModelArray::DataType tempData;
+            tempData.resize(halo.getInnerSize(), modelarray.nComponents());
+            halo.getInnerBlock(modelarray.data(), tempData);
+            // Check that the inner block has the expected values
+            auto& ndofs = xiosHandler.getFieldLocalDoFs(modelarray);
+            auto nx = ndofs[0];
+            auto ny = ndofs[1];
             for (size_t j = 0; j < ny; ++j) {
                 for (size_t i = 0; i < nx; ++i) {
-                    REQUIRE(modelarray(i, j) == doctest::Approx(0.15));
+                    REQUIRE(tempData(i, j) == doctest::Approx(0.15));
                 }
             }
         }
