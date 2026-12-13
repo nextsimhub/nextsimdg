@@ -12,6 +12,8 @@
 
 namespace Nextsim {
 
+inline constexpr TextTag LAZY_REFERENCE_TEST = "LAZY_REFERENCE_TEST";
+
 // (Ab)use the exception mechanism to inform doctest that things are working correctly internally.
 class HappyExcept : public std::runtime_error {
     using std::runtime_error::runtime_error;
@@ -36,12 +38,9 @@ public:
     }
     void setData(const ModelState::DataMap& ms) override { hiceAccessor.getHostRW()[0] = hiceData; }
     std::string getName() const override { return "SupplyAndWait"; }
-    ModelState getStatePrognostic() const override
+    void appendStatePrognostic(ModelState& state) const override
     {
-        return { {
-                     { "hice", hiceAccessor.getHostRO() },
-                 },
-            {} };
+        state.addReference("hice", hiceAccessor);
     }
 
     const FloatType hiceData = 1.2;
@@ -62,12 +61,9 @@ public:
     }
     void setData(const ModelState::DataMap& ms) override { ciceAccessor.getHostRW()[0] = ciceData; }
     std::string getName() const override { return "SupplyAndWait"; }
-    ModelState getStatePrognostic() const override
+    void appendStatePrognostic(ModelState& state) const override
     {
-        return { {
-                     { "cice", ciceAccessor.getHostRO() },
-                 },
-            {} };
+        state.addReference("cice", ciceAccessor);
     }
 
     const FloatType ciceData = 0.6;
@@ -90,6 +86,61 @@ TEST_CASE("Test array registration")
     REQUIRE(saw.data() == ras.refData());
 }
 
+TEST_CASE("ModelState iterates over owned arrays")
+{
+    ModelArray::setDimensions(ModelArray::Type::H, { 1, 1 });
+    ModelArray source(ModelArray::Type::H);
+    ModelState state;
+
+    state.data.emplace("field", source);
+
+    CHECK(state.references.empty());
+    state.forEachData([&state](const std::string&, const ModelArray& array) {
+        CHECK(&array == &state.data.at("field"));
+    });
+}
+
+TEST_CASE("ModelState resolves accessor references lazily")
+{
+    ModelArray::setDimensions(ModelArray::Type::H, { 1, 1 });
+    const ModelArrayAccessor<LAZY_REFERENCE_TEST, RW> accessor(
+        ModelComponent::getStore(), RW, ModelArray::Type::H);
+    ModelState state;
+
+    state.addReference("field", accessor);
+    CHECK(&state.references.at("field").getHostRO() == &accessor.getHostRO());
+}
+
+TEST_CASE("Diagnostic state appending")
+{
+    class DiagnosticComponent : public ModelComponent {
+    public:
+        DiagnosticComponent()
+            : field(fieldStore, RW, ModelArray::Type::H)
+        {
+            field.getHostRW().reinitialize();
+        }
+
+        std::string getName() const override { return "DiagnosticComponent"; }
+        void setData(const ModelState::DataMap&) override { }
+        void appendStateDiagnostic(ModelState& state) const override
+        {
+            state.addReference("field", field);
+        }
+
+        ModelArrayStore fieldStore;
+        ModelArrayAccessor<LAZY_REFERENCE_TEST, RW> field;
+    };
+
+    ModelArray::setDimensions(ModelArray::Type::H, { 1, 1 });
+    DiagnosticComponent component;
+    ModelState state;
+    component.appendStateDiagnostic(state);
+
+    REQUIRE(state.references.count("field") == 1);
+    CHECK(&state.references.at("field").getHostRO() == &component.field.getHostRO());
+}
+
 class ModuleSemiShared : public ModelComponent {
 public:
     ModuleSemiShared()
@@ -99,12 +150,9 @@ public:
     }
     void setData(const ModelState::DataMap& ms) override { qicAccessor.getHostRW()[0] = qicData; }
     std::string getName() const override { return "SemiShared"; }
-    ModelState getStatePrognostic() const override
+    void appendStatePrognostic(ModelState& state) const override
     {
-        return { {
-                     { "qic", qicAccessor.getHostRO() },
-                 },
-            {} };
+        state.addReference("qic", qicAccessor);
     }
 
     const FloatType qicData = 123;
@@ -125,12 +173,9 @@ public:
     }
     void setData(const ModelState::DataMap& ms) override { /*qio[0]; */ }
     std::string getName() const override { return "Shared"; }
-    ModelState getStatePrognostic() const override
+    void appendStatePrognostic(ModelState& state) const override
     {
-        return { {
-                     { "qio", qioAccessor.getHostRO() },
-                 },
-            {} };
+        state.addReference("qio", qioAccessor);
     }
 
     const FloatType qioData = 234;

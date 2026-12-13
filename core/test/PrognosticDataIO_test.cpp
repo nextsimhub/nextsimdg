@@ -130,6 +130,8 @@ TEST_CASE("PrognosticData write test, including DG components")
     // Check for the coordinates
     REQUIRE(readData.count(coordsName) > 0);
     REQUIRE(readData.count(latitudeName) > 0);
+    REQUIRE(readData.count(maskName) > 0);
+    REQUIRE(readData.at(maskName)[0] == 1);
     // Check the type and contents of cice
     REQUIRE(readData.count(ciceName) > 0);
     ModelArray& cice = readData.at(ciceName);
