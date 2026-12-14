@@ -27,13 +27,14 @@ Dependencies
 
 To compile nextSIM-DG, you need to install first some libraries :
 
-  - `NetCDF`_
-  - `Boost`_
-  - `CMake`_
+  - `NetCDF <https://www.unidata.ucar.edu/software/netcdf/>`_
+  - `Boost <https://www.boost.org/>`_
+  - `CMake <https://cmake.org/>`_
+  - `Eigen <https://eigen.tuxfamily.org/>`_
 
 **Installing dependencies on macOS**
 
-If your package manager is `Homebrew`_ :
+If your package manager is `Homebrew <https://brew.sh/>`_ :
 
 .. code::
 
