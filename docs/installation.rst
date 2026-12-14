@@ -252,6 +252,8 @@ You might need to tell cmake which compiler to use, e.g.
 
 OpenMP threading can additionally be enabled per MPI rank by adding ``-DWITH_THREADS=ON`` (hybrid MPI+OpenMP); the number of threads per rank is then controlled with the ``OMP_NUM_THREADS`` environment variable.
 
+.. _building-domain-decomp:
+
 Building domain_decomp
 ^^^^^^^^^^^^^^^^^^^^^^
 NextSIM-DG uses the ``domain_decomp`` library for generating domain decompositions for MPI parallel simulations. This library is included in the ``nextsimdg`` repository as a submodule, so you need to initialize and update the submodule before building it (using the MPI compilers as shown above if your MPI library is installed in a non-standard location). You can do this with the following commands:
@@ -355,6 +357,14 @@ If you want to run a subset of tests, you can use the `-R` option with a regular
 .. code-block:: console
 
     ctest --test-dir build -R Xios
+
+MPI-parallel tests are only registered when the model is built with ``-DENABLE_MPI=ON`` (see :ref:`Building with MPI <building-with-mpi>`). Their names end in ``_MPI<n>``, where ``<n>`` is the number of MPI ranks, and they are launched through ``mpirun`` by ``ctest``. To run only these tests, use:
+
+.. code-block:: console
+
+    ctest --test-dir build -R MPI
+
+The partition files needed by the MPI tests are generated automatically at build time by running the ``decomp`` executable (see :ref:`Building domain_decomp <building-domain-decomp>`), so the ``domain_decomp`` submodule must be built as well.
 
 For more information on `ctest` options, you can refer to the official `ctest` documentation.
 
