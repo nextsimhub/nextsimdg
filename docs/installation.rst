@@ -239,6 +239,8 @@ For example, on Debian-based Linux we need to also do:
     sudo apt-get install libnetcdf-mpi-dev
     sudo apt-get install openmpi-bin libopenmpi-dev
 
+We also need to compile the `domain_decomp` tool following the instructions below (see :ref:`_building-domain-decomp`) and place the executable on the PATH environment variable before starting the neXtSIM_DG build.
+
 The cmake call has to enable MPI support:
 
 .. code-block:: bash
@@ -268,7 +270,7 @@ NextSIM-DG uses the ``domain_decomp`` library for generating domain decompositio
     cmake -B build -S . -DCMAKE_BUILD_TYPE=Release
     cmake --build build
 
-If CMake cannot find Zoltan automatically (for example when it was built with a non-CMake build system, as is the case for the Spack build), point it at the Spack environment view with ``-DZoltan_ROOT``, which ``find_package(Zoltan)`` searches with high priority:
+If CMake cannot find Zoltan automatically, point it at the Spack environment view with ``-DZoltan_ROOT``, which ``find_package(Zoltan)`` searches with high priority:
 
 .. code-block:: bash
 
