@@ -111,13 +111,6 @@ to activate the environment.
 
     spack env activate nextsim
 
-It might be necessary to update ``LD_LIBRARY_PATH`` (this is a workaround for the broken
-``ncdump`` in the Spack build recipe):
-
-.. code-block:: bash
-
-    export LD_LIBRARY_PATH=$(spack location -e)/.spack-env/view/lib:$LD_LIBRARY_PATH
-
 To unload an environment you can use the handy (and very fun) alias of ``despacktivate``. For more
 information on using ``spack`` environments please see `using environments
 <https://spack.readthedocs.io/en/latest/environments.html#using-environments>`_.
@@ -405,3 +398,21 @@ Finally, to view the built documentation, open the file ``docs/_build/html/index
     xdg-open docs/_build/html/index.html  # Linux
     open docs/_build/html/index.html      # MacOS
     start docs\_build\html\index.html     # Windows
+
+Troubleshooting
+---------------
+
+There are often teething problems when following these instructions on different systems, with workarounds/nuances that may need to be applied. This section captures common issues that might arise and their solutions.
+
+**Broken ``ncgen`` in the Spack build recipe**
+
+`spack/spack-packages#7558 <https://github.com/spack/spack-packages/issues/7558>`_ notes that the `ncgen` executable required by the build may not be added to the path when installed via spack.
+
+A workaround is to update ``LD_LIBRARY_PATH`` to add the location of spack packages:
+
+.. code-block:: bash
+
+    export LD_LIBRARY_PATH=$(spack location -e)/.spack-env/view/lib:$LD_LIBRARY_PATH
+
+Note that this particular example puts all Spack libraries on the search path where they may shadow other libraries on the
+system. A better alternative would be to specifically at the netcdf directory instead.
