@@ -231,6 +231,7 @@ void ParametricMesh::coordinatesFromVectors(const std::vector<size_t>& dims,
         vertices(idx, 0) = static_cast<FloatType>(coord1[idx]);
         vertices(idx, 1) = static_cast<FloatType>(coord2[idx]);
     }
+    precalculate_area();
 }
 
 /*!

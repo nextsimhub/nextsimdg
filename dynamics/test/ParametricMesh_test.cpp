@@ -119,6 +119,38 @@ TEST_CASE("Compare readmesh and landmask reading")
     }
 }
 
+// coordinatesFromVectors() sets the vertices and must populate the area cache
+// itself, with no explicit call to precalculate_area().
+TEST_CASE("Test area cache populated by coordinatesFromVectors")
+{
+    ParametricMesh smesh(CARTESIAN);
+
+    // Small Cartesian grid: 8 x 6 elements of 25 km
+    static const size_t mx = 8, my = 6;
+    static const FloatType dx = 25000, dy = 25000;
+    const std::vector<size_t> dims({ mx + 1, my + 1 });
+    std::vector<double> x(dims[0] * dims[1]), y(dims[0] * dims[1]);
+    for (size_t iy = 0; iy <= my; ++iy)
+        for (size_t ix = 0; ix <= mx; ++ix) {
+            x[dims[0] * iy + ix] = ix * dx;
+            y[dims[0] * iy + ix] = iy * dy;
+        }
+    smesh.coordinatesFromVectors(dims, x, y);
+
+    // The cache must be populated and match a direct recomputation per element
+    REQUIRE(smesh.nelements == mx * my);
+    REQUIRE(smesh.elementArea.size() == smesh.nelements);
+    static const FloatType eps = std::is_same_v<FloatType, float> ? 1e-4 : 1.e-9;
+    FloatType totalarea = 0.0;
+    for (size_t i = 0; i < smesh.nelements; ++i) {
+        REQUIRE(smesh.area(i) > 0);
+        REQUIRE(smesh.area(i) == smesh.compute_area(i)); // cache matches direct computation
+        totalarea += smesh.area(i);
+    }
+    // total area must match the domain dimensions up to machine accuracy
+    REQUIRE(std::abs(1 - totalarea / (mx * dx * my * dy)) < eps);
+}
+
 // Check that the area cache is correctly recomputed after the geometry
 // transformations used in the production initialisation path
 // (DynamicsKernel::initialise: coordinatesFromModelArray + RotatePoleToGreenland).
