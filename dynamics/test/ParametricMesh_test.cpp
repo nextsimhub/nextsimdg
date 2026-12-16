@@ -173,4 +173,42 @@ TEST_CASE("Test area cache updated by pole rotations")
     static const FloatType eps_roundtrip = std::is_same_v<FloatType, float> ? 1e-2 : 1e-3;
     REQUIRE(std::abs(1 - totalarea_roundtrip / totalarea) < eps_roundtrip);
 }
+
+// TransformToRadians() converts degree coordinates to radians and must
+// update the area cache (production path: VectorRotator calls it after
+// coordinatesFromVectors/coordinatesFromModelArray for spherical meshes).
+TEST_CASE("Test area cache updated by TransformToRadians")
+{
+    ParametricMesh smesh(SPHERICAL);
+
+    // Spherical grid in degrees covering the whole globe
+    smesh.nx = nx;
+    smesh.ny = ny;
+    smesh.nelements = nx * ny;
+    smesh.nnodes = (nx + 1) * (ny + 1);
+    smesh.vertices.resize(smesh.nnodes, 2);
+    for (size_t iy = 0; iy <= ny; ++iy)
+        for (size_t ix = 0; ix <= nx; ++ix) {
+            smesh.vertices((nx + 1) * iy + ix, 0) = -180.0_ft + 360.0_ft * ix / nx;
+            smesh.vertices((nx + 1) * iy + ix, 1) = -90.0_ft + 180.0_ft * iy / ny;
+        }
+    smesh.landmask.resize(nx * ny, true);
+    smesh.precalculate_area(); // cache holds the degree-grid areas
+
+    smesh.TransformToRadians();
+
+    // The cache must have been recomputed for the converted (radian) vertices:
+    // per-element it must match a direct recomputation exactly. (If the
+    // transform did not recompute, the stale degree-space values would not
+    // match, so this fails even in Release builds where assert() is off.)
+    static const FloatType eps = std::is_same_v<FloatType, float> ? 1e-4 : 1.e-9;
+    FloatType totalarea = 0.0;
+    for (size_t i = 0; i < smesh.nelements; ++i) {
+        REQUIRE(smesh.area(i) > 0);
+        REQUIRE(smesh.area(i) == smesh.compute_area(i)); // cache matches direct computation
+        totalarea += smesh.area(i);
+    }
+    // total area must match the surface of the earth up to machine accuracy
+    REQUIRE(std::abs(1 - totalarea / (4.0_ft * pi * EarthRadius * EarthRadius)) < eps);
+}
 }
