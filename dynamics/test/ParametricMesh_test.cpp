@@ -29,6 +29,18 @@ static const size_t ny = 121;
 static const FloatType dx = 25000;
 static const FloatType dy = 25000;
 
+// Check that the cached element areas are populated and consistent: the cache
+// must have one entry per element, and each entry must match both a direct
+// recomputation from the vertices and the area() getter.
+static void assert_element_area_cache_is_valid(const ParametricMesh& msh)
+{
+    REQUIRE(msh.elementArea.size() == msh.nelements);
+    for (size_t i = 0; i < msh.nelements; ++i) {
+        REQUIRE(msh.elementArea[i] == msh.compute_area(i));
+        REQUIRE(msh.area(i) == msh.elementArea[i]);
+    }
+}
+
 TEST_SUITE_BEGIN("ParametricMesh");
 // Read data from a .smesh file. This is the old way, but also provides a
 // reference for testing the newer ways.
@@ -65,11 +77,7 @@ TEST_CASE("Test readmesh")
     REQUIRE(smesh.periodic.size() == 0);
 
     // Cached element areas must match a direct recomputation from the vertices
-    REQUIRE(smesh.elementArea.size() == smesh.nelements);
-    for (size_t i = 0; i < smesh.nelements; ++i) {
-        REQUIRE(smesh.elementArea[i] == smesh.compute_area(i));
-        REQUIRE(smesh.area(i) == smesh.elementArea[i]);
-    }
+    assert_element_area_cache_is_valid(smesh);
 }
 
 // Read data from ModelArrays and compare to that obtained from a .smesh file.
@@ -112,10 +120,9 @@ TEST_CASE("Compare readmesh and landmask reading")
     REQUIRE(fromArrays.periodic.size() == 0);
 
     // Cached element areas must be populated and identical to those from readmesh
-    REQUIRE(fromArrays.elementArea.size() == fromFile.nelements);
+    assert_element_area_cache_is_valid(fromArrays);
     for (size_t idx = 0; idx < fromArrays.nelements; ++idx) {
         REQUIRE(fromArrays.area(idx) == fromFile.area(idx));
-        REQUIRE(fromArrays.elementArea[idx] == fromArrays.compute_area(idx));
     }
 }
 
@@ -139,16 +146,13 @@ TEST_CASE("Test area cache populated by coordinatesFromVectors")
 
     // The cache must be populated and match a direct recomputation per element
     REQUIRE(smesh.nelements == mx * my);
-    REQUIRE(smesh.elementArea.size() == smesh.nelements);
+    assert_element_area_cache_is_valid(smesh);
     static const FloatType eps = std::is_same_v<FloatType, float> ? 1e-4 : 1.e-9;
-    FloatType totalarea = 0.0;
     for (size_t i = 0; i < smesh.nelements; ++i) {
         REQUIRE(smesh.area(i) > 0);
-        REQUIRE(smesh.area(i) == smesh.compute_area(i)); // cache matches direct computation
-        totalarea += smesh.area(i);
     }
     // total area must match the domain dimensions up to machine accuracy
-    REQUIRE(std::abs(1 - totalarea / (mx * dx * my * dy)) < eps);
+    REQUIRE(std::abs(1 - smesh.area() / (mx * dx * my * dy)) < eps);
 }
 
 // Check that the area cache is correctly recomputed after the geometry
@@ -172,43 +176,37 @@ TEST_CASE("Test area cache updated by pole rotations")
     smesh.landmask.resize(nx * ny, true);
     smesh.precalculate_area();
 
-    // Cache must match a direct recomputation, and total area must match the
-    // surface of the earth up to machine accuracy
+    // Cache must match a direct recomputation, and the total area must match
+    // the surface of the Earth within the rough tolerance below.
+    assert_element_area_cache_is_valid(smesh);
     static const FloatType eps = std::is_same_v<FloatType, float> ? 1e-4 : 1.e-9;
-    FloatType totalarea = 0.0;
     for (size_t i = 0; i < smesh.nelements; ++i) {
         REQUIRE(smesh.area(i) > 0);
-        REQUIRE(smesh.area(i) == smesh.compute_area(i));
-        totalarea += smesh.area(i);
     }
+    const FloatType totalarea = smesh.area();
     REQUIRE(std::abs(1 - totalarea / (4.0_ft * pi * EarthRadius * EarthRadius)) < eps);
 
     // Rotating the pole changes the geometry and must update the cache.
     // The element containing the rotated pole singularity has a negative
     // signed area, so only check cache consistency here, not positivity.
     smesh.RotatePoleToGreenland();
-    for (size_t i = 0; i < smesh.nelements; ++i) {
-        REQUIRE(smesh.area(i) == smesh.compute_area(i));
-    }
+    assert_element_area_cache_is_valid(smesh);
 
     // Rotating back must keep the cache consistent with a direct
     // recomputation from the round-tripped vertices.
     smesh.RotatePoleFromGreenland();
-    FloatType totalarea_roundtrip = 0.0;
-    for (size_t i = 0; i < smesh.nelements; ++i) {
-        REQUIRE(smesh.area(i) == smesh.compute_area(i));
-        totalarea_roundtrip += smesh.area(i);
-    }
+    assert_element_area_cache_is_valid(smesh);
+    const FloatType totalarea_roundtrip = smesh.area();
+
     // The pole-rotation round-trip is not element-area-preserving (pole
     // longitudes are lost), so only a loose sanity bound on the total is
-    // meaningful here.
+    // applied.
     static const FloatType eps_roundtrip = std::is_same_v<FloatType, float> ? 1e-2 : 1e-3;
     REQUIRE(std::abs(1 - totalarea_roundtrip / totalarea) < eps_roundtrip);
 }
 
 // TransformToRadians() converts degree coordinates to radians and must
-// update the area cache (production path: VectorRotator calls it after
-// coordinatesFromVectors/coordinatesFromModelArray for spherical meshes).
+// update the area cache.
 TEST_CASE("Test area cache updated by TransformToRadians")
 {
     ParametricMesh smesh(SPHERICAL);
@@ -230,17 +228,16 @@ TEST_CASE("Test area cache updated by TransformToRadians")
     smesh.TransformToRadians();
 
     // The cache must have been recomputed for the converted (radian) vertices:
-    // per-element it must match a direct recomputation exactly. (If the
-    // transform did not recompute, the stale degree-space values would not
-    // match, so this fails even in Release builds where assert() is off.)
-    static const FloatType eps = std::is_same_v<FloatType, float> ? 1e-4 : 1.e-9;
-    FloatType totalarea = 0.0;
+    // per-element it must match a direct recomputation exactly.
+    assert_element_area_cache_is_valid(smesh);
+
     for (size_t i = 0; i < smesh.nelements; ++i) {
         REQUIRE(smesh.area(i) > 0);
-        REQUIRE(smesh.area(i) == smesh.compute_area(i)); // cache matches direct computation
-        totalarea += smesh.area(i);
     }
-    // total area must match the surface of the earth up to machine accuracy
-    REQUIRE(std::abs(1 - totalarea / (4.0_ft * pi * EarthRadius * EarthRadius)) < eps);
+    // Total area after transform must match the surface of the Earth within
+    // a rough tolerance. This is just a sanity check as the area() function
+    // uses a quadrature so is bot to machine precision.
+    static const FloatType eps = std::is_same_v<FloatType, float> ? 1e-4 : 1.e-9;
+    REQUIRE(std::abs(1 - smesh.area() / (4.0_ft * pi * EarthRadius * EarthRadius)) < eps);
 }
 }

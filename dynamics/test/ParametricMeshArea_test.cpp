@@ -25,6 +25,18 @@ static constexpr size_t ny = 121;
 static constexpr FloatType dx = 25000;
 static constexpr FloatType dy = 25000;
 
+// Check that the cached element areas are populated and consistent: the cache
+// must have one entry per element, and each entry must match both a direct
+// recomputation from the vertices and the area() getter.
+static void assert_element_area_cache_is_valid(const ParametricMesh& msh)
+{
+    REQUIRE(msh.elementArea.size() == msh.nelements);
+    for (size_t i = 0; i < msh.nelements; ++i) {
+        REQUIRE(msh.elementArea[i] == msh.compute_area(i));
+        REQUIRE(msh.area(i) == msh.elementArea[i]);
+    }
+}
+
 TEST_SUITE_BEGIN("ParametricMeshArea");
 
 TEST_CASE("Test area cartesian")
@@ -49,10 +61,10 @@ TEST_CASE("Test area cartesian")
     FloatType exact = dx * dy;
 
     // check mesh area
+    assert_element_area_cache_is_valid(smesh);
     FloatType totalarea = 0.0;
     for (int i = 0; i < nx * ny; ++i) {
         REQUIRE(smesh.area(i) > 0);
-        REQUIRE(smesh.area(i) == smesh.compute_area(i)); // cache matches direct computation
         totalarea += smesh.area(i); // area must be positive
     }
 
@@ -70,10 +82,10 @@ TEST_CASE("Test area cartesian")
     smesh.precalculate_area();
 
     // check mesh area
+    assert_element_area_cache_is_valid(smesh);
     totalarea = 0.0;
     for (int i = 0; i < nx * ny; ++i) {
         REQUIRE(smesh.area(i) > 0);
-        REQUIRE(smesh.area(i) == smesh.compute_area(i)); // cache matches direct computation
         totalarea += smesh.area(i); // area must be positive
     }
     // total area must match domain dimension up to machine accuracy
@@ -102,10 +114,10 @@ TEST_CASE("Test area spherical")
     FloatType exact = 4.0_ft * pi * EarthRadius * EarthRadius;
 
     // check mesh area
+    assert_element_area_cache_is_valid(smesh);
     FloatType totalarea = 0.0;
     for (int i = 0; i < nx * ny; ++i) {
         REQUIRE(smesh.area(i) > 0);
-        REQUIRE(smesh.area(i) == smesh.compute_area(i)); // cache matches direct computation
         totalarea += smesh.area(i); // area must be positive
     }
 
@@ -123,10 +135,10 @@ TEST_CASE("Test area spherical")
     smesh.precalculate_area();
 
     // check mesh area
+    assert_element_area_cache_is_valid(smesh);
     totalarea = 0.0;
     for (int i = 0; i < nx * ny; ++i) {
         REQUIRE(smesh.area(i) > 0);
-        REQUIRE(smesh.area(i) == smesh.compute_area(i)); // cache matches direct computation
         totalarea += smesh.area(i); // area must be positive
     }
     // total area must match domain dimension up to machine accuracy
