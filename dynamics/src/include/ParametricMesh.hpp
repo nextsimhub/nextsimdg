@@ -67,6 +67,26 @@ public:
      */
     std::vector<bool> landmask;
 
+    /*!
+     * Cached area of each element, indexed like landmask (eid in [0, nelements)).
+     * Populated by precalculateArea(), which must be called after the mesh
+     * geometry (vertices) has been set or modified.
+     */
+    std::vector<FloatType> elementArea;
+
+    /*!
+     * (Re)compute the cached per-element areas in elementArea from the current
+     * vertices. Must be called after any change to the mesh geometry.
+     */
+    void precalculateArea();
+
+    /*!
+     * Compute the area of element eid directly from the current vertices,
+     * bypassing the cache. This is the reference computation used to fill
+     * elementArea in precalculateArea() and to verify the cache in tests.
+     */
+    FloatType computeArea(const size_t eid) const;
+
     ParametricMesh(const COORDINATES coords, int loglevel = -1)
         : CoordinateSystem(coords)
         , statuslog(loglevel)
@@ -88,6 +108,7 @@ public:
         nelements = -1;
         periodic.clear();
         landmask.clear();
+        elementArea.clear();
     }
 
     /*!
@@ -109,7 +130,11 @@ public:
      * changes from [-180,180] to [-pi,pi] and [-90,90] to [-pi/2,pi/2]
      * NO CHECKING IF REQUIRED!
      */
-    void TransformToRadians() { vertices *= M_PI / 180.0; }
+    void TransformToRadians()
+    {
+        vertices *= M_PI / 180.0;
+        precalculateArea();
+    }
 
     /*!
      * Rotates the mesh such that the singularities are in Greenland / Antarctica at
@@ -135,6 +160,7 @@ public:
             vertices(i, 1) = asin(z2);
             vertices(i, 0) = atan2(y2, x2);
         }
+        precalculateArea();
     }
 
     //! Rotation back to normal
@@ -159,6 +185,7 @@ public:
             vertices(i, 1) = asin(z2);
             vertices(i, 0) = atan2(y2, x2);
         }
+        precalculateArea();
     }
 
     /*!

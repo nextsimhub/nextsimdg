@@ -25,6 +25,18 @@ static constexpr size_t ny = 121;
 static constexpr FloatType dx = 25000;
 static constexpr FloatType dy = 25000;
 
+// Check that the cached element areas are populated and consistent: the cache
+// must have one entry per element, and each entry must match both a direct
+// recomputation from the vertices and the area() getter.
+static void assert_element_area_cache_is_valid(const ParametricMesh& msh)
+{
+    REQUIRE(msh.elementArea.size() == msh.nelements);
+    for (size_t i = 0; i < msh.nelements; ++i) {
+        REQUIRE(msh.elementArea[i] == msh.computeArea(i));
+        REQUIRE(msh.area(i) == msh.elementArea[i]);
+    }
+}
+
 TEST_SUITE_BEGIN("ParametricMeshArea");
 
 TEST_CASE("Test area cartesian")
@@ -43,11 +55,13 @@ TEST_CASE("Test area cartesian")
             smesh.vertices((nx + 1) * iy + ix, 1) = dy * iy / ny;
         }
     smesh.landmask.resize(nx * ny, true);
+    smesh.precalculateArea();
 
     // exact area
     FloatType exact = dx * dy;
 
     // check mesh area
+    assert_element_area_cache_is_valid(smesh);
     FloatType totalarea = 0.0;
     for (int i = 0; i < nx * ny; ++i) {
         REQUIRE(smesh.area(i) > 0);
@@ -65,8 +79,10 @@ TEST_CASE("Test area cartesian")
             smesh.vertices((nx + 1) * iy + ix, 0) += 0.2 * h * sin(ix + iy); // distort by 20%
             smesh.vertices((nx + 1) * iy + ix, 1) += 0.2 * h * cos(ix + iy);
         }
+    smesh.precalculateArea();
 
     // check mesh area
+    assert_element_area_cache_is_valid(smesh);
     totalarea = 0.0;
     for (int i = 0; i < nx * ny; ++i) {
         REQUIRE(smesh.area(i) > 0);
@@ -92,11 +108,13 @@ TEST_CASE("Test area spherical")
             smesh.vertices((nx + 1) * iy + ix, 1) = -0.5_ft * pi + 1.0_ft * pi * iy / ny;
         }
     smesh.landmask.resize(nx * ny, true);
+    smesh.precalculateArea();
 
     // exact radius (surface of earth)
     FloatType exact = 4.0_ft * pi * EarthRadius * EarthRadius;
 
     // check mesh area
+    assert_element_area_cache_is_valid(smesh);
     FloatType totalarea = 0.0;
     for (int i = 0; i < nx * ny; ++i) {
         REQUIRE(smesh.area(i) > 0);
@@ -114,8 +132,10 @@ TEST_CASE("Test area spherical")
             smesh.vertices((nx + 1) * iy + ix, 0) += 0.2_ft * h * sin(ix + iy); // distort by 20%
             smesh.vertices((nx + 1) * iy + ix, 1) += 0.2_ft * h * cos(ix + iy);
         }
+    smesh.precalculateArea();
 
     // check mesh area
+    assert_element_area_cache_is_valid(smesh);
     totalarea = 0.0;
     for (int i = 0; i < nx * ny; ++i) {
         REQUIRE(smesh.area(i) > 0);
