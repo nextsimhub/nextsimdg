@@ -69,7 +69,7 @@ public:
 
     /*!
      * Cached area of each element, indexed like landmask (eid in [0, nelements)).
-     * Populated by precalculate_area(), which must be called after the mesh
+     * Populated by precalculateArea(), which must be called after the mesh
      * geometry (vertices) has been set or modified.
      */
     std::vector<FloatType> elementArea;
@@ -78,14 +78,14 @@ public:
      * (Re)compute the cached per-element areas in elementArea from the current
      * vertices. Must be called after any change to the mesh geometry.
      */
-    void precalculate_area();
+    void precalculateArea();
 
     /*!
      * Compute the area of element eid directly from the current vertices,
      * bypassing the cache. This is the reference computation used to fill
-     * elementArea in precalculate_area() and to verify the cache in tests.
+     * elementArea in precalculateArea() and to verify the cache in tests.
      */
-    FloatType compute_area(const size_t eid) const;
+    FloatType computeArea(const size_t eid) const;
 
     ParametricMesh(const COORDINATES coords, int loglevel = -1)
         : CoordinateSystem(coords)
@@ -133,7 +133,7 @@ public:
     void TransformToRadians()
     {
         vertices *= M_PI / 180.0;
-        precalculate_area();
+        precalculateArea();
     }
 
     /*!
@@ -160,7 +160,7 @@ public:
             vertices(i, 1) = asin(z2);
             vertices(i, 0) = atan2(y2, x2);
         }
-        precalculate_area();
+        precalculateArea();
     }
 
     //! Rotation back to normal
@@ -185,7 +185,7 @@ public:
             vertices(i, 1) = asin(z2);
             vertices(i, 0) = atan2(y2, x2);
         }
-        precalculate_area();
+        precalculateArea();
     }
 
     /*!

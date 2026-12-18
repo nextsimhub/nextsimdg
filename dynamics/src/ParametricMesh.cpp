@@ -170,17 +170,17 @@ void ParametricMesh::readmesh(std::string fname)
                   << std::endl;
     }
 
-    precalculate_area();
+    precalculateArea();
 }
 
 /*!
  * (Re)compute the cached per-element areas in elementArea from the current vertices.
  */
-void ParametricMesh::precalculate_area()
+void ParametricMesh::precalculateArea()
 {
     elementArea.resize(nelements);
     for (size_t eid = 0; eid < nelements; ++eid)
-        elementArea[eid] = compute_area(eid);
+        elementArea[eid] = computeArea(eid);
 }
 
 /*!
@@ -201,7 +201,7 @@ void ParametricMesh::coordinatesFromModelArray(const ModelArray& coords)
         vertices(idx, 0) = coords.components(idx)[0];
         vertices(idx, 1) = coords.components(idx)[1];
     }
-    precalculate_area();
+    precalculateArea();
 }
 
 /*!
@@ -231,7 +231,7 @@ void ParametricMesh::coordinatesFromVectors(const std::vector<size_t>& dims,
         vertices(idx, 0) = static_cast<FloatType>(coord1[idx]);
         vertices(idx, 1) = static_cast<FloatType>(coord2[idx]);
     }
-    precalculate_area();
+    precalculateArea();
 }
 
 /*!
@@ -270,7 +270,7 @@ FloatType ParametricMesh::area(const size_t eid) const
 
 /*!
  * Compute the area of the mesh element with index eid from the current vertices,
- * without using the cache. Used by precalculate_area().
+ * without using the cache. Used by precalculateArea().
  *
  * The element area is computed by transforming the reference element K = [0,1]^2 onto the
  * element T. Hence, Area(T) = \int_T dx = \int_K J(z) dz
@@ -282,7 +282,7 @@ FloatType ParametricMesh::area(const size_t eid) const
  * Machine precision is only achieved for 3 GP. I propose to use only two, which still gives
  * 10^-9 rel. error.
  */
-FloatType ParametricMesh::compute_area(const size_t eid) const
+FloatType ParametricMesh::computeArea(const size_t eid) const
 {
     if (CoordinateSystem == CARTESIAN) {
         return (ParametricTools::J<1>((*this), eid).array() * GAUSSWEIGHTS<1>.array()).sum();

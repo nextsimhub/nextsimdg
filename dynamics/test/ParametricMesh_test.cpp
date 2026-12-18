@@ -36,7 +36,7 @@ static void assert_element_area_cache_is_valid(const ParametricMesh& msh)
 {
     REQUIRE(msh.elementArea.size() == msh.nelements);
     for (size_t i = 0; i < msh.nelements; ++i) {
-        REQUIRE(msh.elementArea[i] == msh.compute_area(i));
+        REQUIRE(msh.elementArea[i] == msh.computeArea(i));
         REQUIRE(msh.area(i) == msh.elementArea[i]);
     }
 }
@@ -127,7 +127,7 @@ TEST_CASE("Compare readmesh and landmask reading")
 }
 
 // coordinatesFromVectors() sets the vertices and must populate the area cache
-// itself, with no explicit call to precalculate_area().
+// itself, with no explicit call to precalculateArea().
 TEST_CASE("Test area cache populated by coordinatesFromVectors")
 {
     ParametricMesh smesh(CARTESIAN);
@@ -174,7 +174,7 @@ TEST_CASE("Test area cache updated by pole rotations")
             smesh.vertices((nx + 1) * iy + ix, 1) = -0.5_ft * pi + 1.0_ft * pi * iy / ny;
         }
     smesh.landmask.resize(nx * ny, true);
-    smesh.precalculate_area();
+    smesh.precalculateArea();
 
     // Cache must match a direct recomputation, and the total area must match
     // the surface of the Earth within the rough tolerance below.
@@ -223,7 +223,7 @@ TEST_CASE("Test area cache updated by TransformToRadians")
             smesh.vertices((nx + 1) * iy + ix, 1) = -90.0_ft + 180.0_ft * iy / ny;
         }
     smesh.landmask.resize(nx * ny, true);
-    smesh.precalculate_area(); // cache holds the degree-grid areas
+    smesh.precalculateArea(); // cache holds the degree-grid areas
 
     smesh.TransformToRadians();
 
